@@ -1,0 +1,92 @@
+/* Bart-Verse 3D mode. Everything here applies only when <html class="fx">,
+   so switching 3D off restores the normal look. */
+
+#bg3d { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; display: none; }
+html.fx #bg3d { display: block; }
+
+html.fx {
+  color-scheme: dark;
+  --background: oklch(0.16 0.02 210);
+  --foreground: oklch(0.96 0.01 95);
+  --card: oklch(0.21 0.025 205 / 0.72);
+  --primary: oklch(0.74 0.11 190);
+  --primary-fg: oklch(0.16 0.02 210);
+  --secondary: oklch(0.32 0.04 200 / 0.55);
+  --secondary-fg: oklch(0.94 0.02 190);
+  --muted: oklch(0.27 0.03 205);
+  --muted-fg: oklch(0.75 0.02 200);
+  --border: oklch(1 0 0 / 0.14);
+  --shadow-card: 0 12px 32px -14px rgb(0 0 0 / .7);
+  --shadow-lift: 0 24px 50px -20px oklch(0.74 0.11 190 / .45);
+}
+
+html.fx body {
+  background:
+    radial-gradient(1200px 700px at 78% 12%, rgb(40 150 160 / .22), transparent 60%),
+    radial-gradient(900px 600px at 8% 92%, rgb(240 170 60 / .10), transparent 60%),
+    #050b0e;
+  background-attachment: fixed;
+}
+html.fx main, html.fx .site-footer { position: relative; z-index: 1; }
+html.fx .site-header { background: rgb(5 11 14 / .6); }
+html.fx select option { background: #0f1a1e; color: #fff; }
+
+/* Glass panels */
+html.fx .panel { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+html.fx .contact-box { background: color-mix(in oklch, var(--trade) 28%, transparent); }
+
+/* Hero: transparent so the 3D scene shows through */
+html.fx .hero {
+  background: linear-gradient(90deg, rgb(5 11 14 / .82) 0%, rgb(5 11 14 / .4) 55%, rgb(5 11 14 / 0) 100%);
+  color: #fff;
+  min-height: min(78vh, 46rem);
+  display: flex;
+  align-items: center;
+}
+html.fx .hero-inner { width: 100%; }
+html.fx .hero h1 {
+  font-size: clamp(2.6rem, 6vw, 4.75rem);
+  line-height: 1.05;
+  text-shadow: 0 0 40px rgb(100 210 220 / .35);
+}
+html.fx .hero p, html.fx .hero-points { color: rgb(255 255 255 / .75); }
+html.fx .badge-hero { color: #fff; background: rgb(255 255 255 / .12); }
+@media (max-width: 800px) { html.fx .hero { background: rgb(5 11 14 / .55); } }
+
+/* Entrance animations */
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+html.fx .hero-inner > * { animation: rise .8s cubic-bezier(.2, .7, .2, 1) both; }
+html.fx .hero-inner > *:nth-child(2) { animation-delay: .08s; }
+html.fx .hero-inner > *:nth-child(3) { animation-delay: .16s; }
+html.fx .hero-inner > *:nth-child(4) { animation-delay: .24s; }
+html.fx .hero-inner > *:nth-child(5) { animation-delay: .32s; }
+html.fx .page { animation: rise .6s cubic-bezier(.2, .7, .2, 1) both; }
+
+/* 3D tilt on listing cards (the tilt amount is set by fx3d.js) */
+html.fx .listing {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .18s ease-out, box-shadow .25s, border-color .25s;
+  will-change: transform;
+}
+html.fx .listing:hover {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px) scale(1.02);
+  border-color: oklch(0.74 0.11 190 / .6);
+}
+
+/* Glowing wordmark footer */
+.site-footer { display: none; }
+html.fx .site-footer { display: block; padding: 4rem 1rem 2.5rem; text-align: center; overflow: hidden; }
+.wordmark {
+  font-family: Fraunces, Georgia, serif;
+  font-size: clamp(3rem, 14vw, 11rem);
+  line-height: 1;
+  letter-spacing: .02em;
+  color: #fff;
+  text-shadow: 0 0 30px rgb(120 220 230 / .7), 0 0 90px rgb(120 220 230 / .35);
+  opacity: .92;
+}
+.site-footer p { margin-top: 1rem; color: var(--muted-fg); font-size: .875rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.fx * { animation: none !important; transition: none !important; }
+}

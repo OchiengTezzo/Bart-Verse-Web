@@ -7,7 +7,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css">
+   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/3d.css">
+  <script>
+    try {
+      var stored = localStorage.getItem('bv-fx');
+      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (stored ? stored === 'on' : !reduce) document.documentElement.classList.add('fx');
+    } catch (e) {}
+  </script>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
 </head>
 <body>
 
@@ -19,7 +33,8 @@
       <a href="#trades" data-view="trades">Trades</a>
       <a href="#hub" data-view="hub">My hub</a>
     </nav>
-    <div class="header-right">
+       <div class="header-right">
+      <button id="fx-btn" class="btn btn-ghost btn-sm" type="button" title="Turn 3D effects on or off">3D: On</button>
       <a href="#sell" class="btn btn-primary btn-sm">+ <span class="hide-sm">List an item</span><span class="show-sm">Sell</span></a>
       <button id="auth-btn" class="btn btn-outline btn-sm" onclick="authButton()">Sign in</button>
     </div>
@@ -181,6 +196,13 @@
     </div>
   </section>
 </main>
+
+<footer class="site-footer">
+  <div class="wordmark">BART-VERSE</div>
+  <p>Swap smarter. Fair trades, found for you.</p>
+</footer>
+
+<script type="module" src="/fx3d.js"></script>
 
 <script>
   const $ = id => document.getElementById(id);
