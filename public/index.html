@@ -47,6 +47,11 @@
     <button onclick="addListing()">Post listing</button>
   </div>
 
+    <div id="matchBox" class="hidden">
+    <h2>Your matches</h2>
+    <div id="matches"></div>
+  </div>
+
   <h2>Listings</h2>
   <div id="list"></div>
 
@@ -124,6 +129,22 @@
       await api('/api/listings/' + id, 'DELETE'); refresh();
     }
 
+       async function loadMatches() {
+      const { user } = await api('/api/me');
+      $('matchBox').classList.toggle('hidden', !user);
+      if (!user) return;
+      const pairs = await api('/api/matches');
+      $('matches').innerHTML = pairs.map(m => `
+        <div class="card">
+          Your <b>${esc(m.mine.title)}</b> (KES ${esc(m.mine.value)})
+          can swap with <b>${esc(m.theirs.title)}</b> (KES ${esc(m.theirs.value)})
+          from ${esc(m.theirs.owner_name)}<br>
+          <small>Value difference: ${esc(m.diff_percent)}%</small>
+        </div>`).join('') || '<p>No matches yet. Post a barter listing and check back.</p>';
+    }
+
+    const baseRefresh = refresh;
+    refresh = async () => { await baseRefresh(); await loadMatches(); };
     refresh();
   </script>
 </body>

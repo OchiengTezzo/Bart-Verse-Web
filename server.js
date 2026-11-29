@@ -117,3 +117,52 @@ app.delete('/api/listings/:id', requireLogin, (req, res) => {
 });
 
 app.listen(3000, () => console.log('Running at http://localhost:3000'));
+// ---------- Matching ----------
+const MATCH_TOLERANCE = 0.07; // values must be within 7% of each other
+const STOP = new Set(['the', 'and', 'for', 'with', 'new', 'old', 'any', 'some',
+  'good', 'want', 'need', 'looking', 'item', 'items', 'used']);
+
+function words(text) {
+  const found = String(text || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+  return found
+    .map(w => (w.endsWith('ss') ? w : w.replace(/s$/, '')))
+    .filter(w => w.length >= 3 && !STOP.has(w));
+}
+
+function offerWords(l) {
+  return words(`${l.title} ${l.category} ${l.description}`);
+}
+
+function overlaps(a, b) {
+  const set = new Set(b);
+  return a.some(w => set.has(w));
+}
+
+function valuesMatch(v1, v2) {
+  return Math.abs(v1 - v2) / Math.max(v1, v2) <= MATCH_TOLERANCE;
+}
+
+app.get('/api/matches', requireLogin, (req, res) => {
+  const all = db.prepare(`
+    SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
+           l.value, l.wants, u.name AS owner_name
+    FROM listings l JOIN users u ON u.id = l.user_id
+    WHERE l.status = 'active' AND l.type IN ('barter', 'both')
+  `).all();
+  const mine = all.filter(l => l.user_id === req.session.userId);
+  const others = all.filter(l => l.user_id !== req.session.userId);
+  const results = [];
+  for (const a of mine) {
+    for (const b of others) {
+      if (!valuesMatch(a.value, b.value)) continue;
+      if (!overlaps(words(a.wants), offerWords(b))) continue;
+      if (!overlaps(words(b.wants), offerWords(a))) continue;
+      results.push({
+        mine: { id: a.id, title: a.title, value: a.value },
+        theirs: { id: b.id, title: b.title, value: b.value, owner_name: b.owner_name },
+        diff_percent: Math.round(Math.abs(a.value - b.value) / Math.max(a.value, b.value) * 1000) / 10
+      });
+    }
+  }
+  res.json(results);
+});
