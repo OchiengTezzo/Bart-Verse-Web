@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bart-Verse</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 16px; }
+    input, select, textarea, button { padding: 8px; margin: 4px 0; width: 100%; box-sizing: border-box; }
+    button { cursor: pointer; }
+    .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin: 10px 0; }
+    .tag { background: #eee; border-radius: 4px; padding: 2px 6px; font-size: 12px; }
+    .error { color: #c00; }
+    .hidden { display: none; }
+    .row { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Bart-Verse</h1>
+  <p id="msg" class="error"></p>
+
+  <div id="auth">
+    <h2>Join or log in</h2>
+    <input id="name" placeholder="Your name (sign up only)">
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password (8+ characters)">
+    <input id="contact" placeholder="Contact for matches: phone, email or DM (sign up only)">
+    <div class="row">
+      <button onclick="signup()">Sign up</button>
+      <button onclick="login()">Log in</button>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <p>Logged in as <b id="who"></b> <button onclick="logout()" style="width:auto">Log out</button></p>
+    <h2>Post a listing</h2>
+    <input id="title" placeholder="What are you offering? (item or service)">
+    <textarea id="description" placeholder="Description"></textarea>
+    <input id="category" placeholder="Category (e.g. phones, tutoring, furniture)">
+    <select id="type" onchange="toggleWants()">
+      <option value="sell">Sell for money</option>
+      <option value="barter">Barter</option>
+      <option value="both">Sell or barter</option>
+    </select>
+    <input id="value" type="number" min="1" placeholder="Estimated value (KES)">
+    <input id="wants" class="hidden" placeholder="What do you want in return?">
+    <button onclick="addListing()">Post listing</button>
+  </div>
+
+  <h2>Listings</h2>
+  <div id="list"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    async function api(url, method = 'GET', body) {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Something went wrong');
+      return data;
+    }
+
+    function show(err) { $('msg').textContent = err ? err.message : ''; }
+
+    function toggleWants() {
+      $('wants').classList.toggle('hidden', $('type').value === 'sell');
+    }
+
+    async function refresh() {
+      const { user } = await api('/api/me');
+      $('auth').classList.toggle('hidden', !!user);
+      $('app').classList.toggle('hidden', !user);
+      if (user) $('who').textContent = user.name;
+
+      const items = await api('/api/listings');
+      $('list').innerHTML = items.map(i => `
+        <div class="card">
+          <b>${esc(i.title)}</b>
+          <span class="tag">${esc(i.category)}</span>
+          <span class="tag">${esc(i.type)}</span><br>
+          Value: KES ${esc(i.value)}<br>
+          ${i.wants ? 'Wants: ' + esc(i.wants) + '<br>' : ''}
+          ${esc(i.description)}<br>
+          <small>Posted by ${esc(i.owner_name)}</small>
+          ${i.mine ? `<br><button onclick="removeListing(${i.id})" style="width:auto">Remove</button>` : ''}
+        </div>`).join('') || '<p>No listings yet.</p>';
+    }
+
+    async function signup() {
+      try {
+        await api('/api/signup', 'POST', {
+          name: $('name').value, email: $('email').value,
+          password: $('password').value, contact: $('contact').value
+        });
+        show(); refresh();
+      } catch (e) { show(e); }
+    }
+    async function login() {
+      try {
+        await api('/api/login', 'POST', { email: $('email').value, password: $('password').value });
+        show(); refresh();
+      } catch (e) { show(e); }
+    }
+    async function logout() { await api('/api/logout', 'POST'); refresh(); }
+
+    async function addListing() {
+      try {
+        await api('/api/listings', 'POST', {
+          title: $('title').value, description: $('description').value,
+          category: $('category').value, type: $('type').value,
+          value: $('value').value, wants: $('wants').value
+        });
+        ['title', 'description', 'category', 'value', 'wants'].forEach(id => $(id).value = '');
+        show(); refresh();
+      } catch (e) { show(e); }
+    }
+    async function removeListing(id) {
+      await api('/api/listings/' + id, 'DELETE'); refresh();
+    }
+
+    refresh();
+  </script>
+</body>
+</html>
