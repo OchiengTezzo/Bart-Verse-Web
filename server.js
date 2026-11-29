@@ -1,4 +1,4 @@
-const express = require('express');
+require('dotenv').config();const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const { DatabaseSync } = require('node:sqlite');
@@ -167,7 +167,7 @@ app.get('/api/matches', requireLogin, (req, res) => {
   res.json(results);
 });
 // ---------- Offers and fees ----------
-const TEST_PAYMENTS = true; // set to false once real payments are connected
+const TEST_PAYMENTS = false; // set to false once real payments are connected
 const FEE_RATE = 0.05;      // each side pays 5% of its own item's value
 const fee = v => Math.round(v * FEE_RATE * 100) / 100;
 
@@ -281,4 +281,160 @@ app.post('/api/offers/:id/pay', requireLogin, (req, res) => {
     db.prepare(`UPDATE listings SET status = 'traded' WHERE id IN (?, ?)`)
       .run(o.listing_a, o.listing_b);
   res.json({ ok: true });
+});
+// ---------- M-Pesa (Daraja STK Push) ----------
+const MPESA_BASE = process.env.MPESA_ENV === 'production'
+  ? 'https://api.safaricom.co.ke'
+  : 'https://sandbox.safaricom.co.ke';
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  offer_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL,
+  phone TEXT NOT NULL,
+  checkout_request_id TEXT UNIQUE,
+  merchant_request_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed')),
+  receipt TEXT,
+  result_desc TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+`);
+
+async function mpesaToken() {
+  const auth = Buffer.from(
+    `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`).toString('base64');
+  const r = await fetch(`${MPESA_BASE}/oauth/v1/generate?grant_type=client_credentials`,
+    { headers: { Authorization: `Basic ${auth}` } });
+  if (!r.ok) throw new Error('Could not get M-Pesa token');
+  return (await r.json()).access_token;
+}
+
+function mpesaTimestamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` +
+         `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function mpesaPassword(timestamp) {
+  return Buffer.from(
+    `${process.env.MPESA_SHORTCODE}${process.env.MPESA_PASSKEY}${timestamp}`).toString('base64');
+}
+
+function normalisePhone(input) {
+  let s = String(input || '').replace(/[^0-9]/g, '');
+  if (s.startsWith('0')) s = '254' + s.slice(1);
+  else if (s.startsWith('7') || s.startsWith('1')) s = '254' + s;
+  return /^254[17]\d{8}$/.test(s) ? s : null;
+}
+
+// Marks one side's fee as paid; when both sides have paid, the listings leave the site.
+function settle(p, receipt) {
+  db.prepare(`UPDATE payments SET status = 'paid', receipt = ? WHERE id = ?`)
+    .run(receipt || null, p.id);
+  const o = db.prepare('SELECT * FROM offers WHERE id = ?').get(p.offer_id);
+  const col = o.from_user === p.user_id ? 'fee_paid_from' : 'fee_paid_to';
+  db.prepare(`UPDATE offers SET ${col} = 1 WHERE id = ?`).run(o.id);
+  const after = db.prepare('SELECT * FROM offers WHERE id = ?').get(o.id);
+  if (after.fee_paid_from && after.fee_paid_to)
+    db.prepare(`UPDATE listings SET status = 'traded' WHERE id IN (?, ?)`)
+      .run(o.listing_a, o.listing_b);
+}
+
+// Asks Safaricom directly whether a payment went through, so a fake callback cannot fool us.
+async function verifyPayment(p, receipt) {
+  if (p.status !== 'pending') return p.status;
+  const token = await mpesaToken();
+  const timestamp = mpesaTimestamp();
+  const r = await fetch(`${MPESA_BASE}/mpesa/stkpushquery/v1/query`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      BusinessShortCode: process.env.MPESA_SHORTCODE,
+      Password: mpesaPassword(timestamp),
+      Timestamp: timestamp,
+      CheckoutRequestID: p.checkout_request_id
+    })
+  });
+  const data = await r.json();
+  if (data.ResultCode === undefined || data.ResultCode === null) return 'pending';
+  if (String(data.ResultCode) === '0') { settle(p, receipt); return 'paid'; }
+  db.prepare(`UPDATE payments SET status = 'failed', result_desc = ? WHERE id = ?`)
+    .run(String(data.ResultDesc || ''), p.id);
+  return 'failed';
+}
+
+app.post('/api/offers/:id/mpesa', requireLogin, async (req, res) => {
+  try {
+    const me = req.session.userId;
+    const o = db.prepare(`SELECT * FROM offers WHERE id = ? AND status = 'accepted'
+                          AND (from_user = ? OR to_user = ?)`).get(Number(req.params.id), me, me);
+    if (!o) return res.status(404).json({ error: 'Offer not found' });
+    const iAmFrom = o.from_user === me;
+    if (iAmFrom ? o.fee_paid_from : o.fee_paid_to)
+      return res.status(400).json({ error: 'You have already paid' });
+    const phone = normalisePhone(req.body.phone);
+    if (!phone) return res.status(400).json({ error: 'Enter a valid Safaricom number, e.g. 0712345678' });
+    const amount = Math.ceil(iAmFrom ? o.fee_from : o.fee_to);
+
+    const token = await mpesaToken();
+    const timestamp = mpesaTimestamp();
+    const r = await fetch(`${MPESA_BASE}/mpesa/stkpush/v1/processrequest`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        BusinessShortCode: process.env.MPESA_SHORTCODE,
+        Password: mpesaPassword(timestamp),
+        Timestamp: timestamp,
+        TransactionType: 'CustomerPayBillOnline',
+        Amount: amount,
+        PartyA: phone,
+        PartyB: process.env.MPESA_SHORTCODE,
+        PhoneNumber: phone,
+        CallBackURL: process.env.MPESA_CALLBACK_URL || 'https://example.com/api/mpesa/callback',
+        AccountReference: `BV-${o.id}`,
+        TransactionDesc: 'Bart-Verse fee'
+      })
+    });
+    const data = await r.json();
+    if (String(data.ResponseCode) !== '0')
+      return res.status(400).json({ error: data.errorMessage || data.ResponseDescription || 'M-Pesa request failed' });
+    db.prepare(`INSERT INTO payments (offer_id, user_id, amount, phone, checkout_request_id, merchant_request_id)
+                VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(o.id, me, amount, phone, data.CheckoutRequestID, data.MerchantRequestID);
+    res.json({ ok: true, message: 'Check your phone and enter your M-Pesa PIN' });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Could not start the payment' });
+  }
+});
+
+app.get('/api/offers/:id/payment-status', requireLogin, async (req, res) => {
+  try {
+    const p = db.prepare(`SELECT * FROM payments WHERE offer_id = ? AND user_id = ?
+                          ORDER BY id DESC LIMIT 1`).get(Number(req.params.id), req.session.userId);
+    if (!p) return res.json({ status: 'none' });
+    res.json({ status: await verifyPayment(p) });
+  } catch (e) {
+    res.json({ status: 'pending' });
+  }
+});
+
+// Safaricom calls this after the customer pays. We never trust its contents:
+// we re-check with Safaricom before marking anything as paid.
+app.post('/api/mpesa/callback', (req, res) => {
+  const cb = req.body && req.body.Body && req.body.Body.stkCallback;
+  if (cb) {
+    const p = db.prepare('SELECT * FROM payments WHERE checkout_request_id = ?')
+      .get(cb.CheckoutRequestID);
+    if (p) {
+      const items = (cb.CallbackMetadata && cb.CallbackMetadata.Item) || [];
+      const found = items.find(i => i.Name === 'MpesaReceiptNumber');
+      verifyPayment(p, found ? found.Value : null).catch(console.error);
+    }
+  }
+  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });

@@ -1,199 +1,89 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bart-Verse</title>
-  <style>
-    body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 16px; }
-    input, select, textarea, button { padding: 8px; margin: 4px 0; width: 100%; box-sizing: border-box; }
-    button { cursor: pointer; }
-    .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin: 10px 0; }
-    .tag { background: #eee; border-radius: 4px; padding: 2px 6px; font-size: 12px; }
-    .error { color: #c00; }
-    .hidden { display: none; }
-    .row { display: flex; gap: 8px; }
-  </style>
+  <title>Bart-Verse: Browse, buy or swap second-hand gear</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <h1>Bart-Verse</h1>
-  <p id="msg" class="error"></p>
 
-  <div id="auth">
-    <h2>Join or log in</h2>
-    <input id="name" placeholder="Your name (sign up only)">
-    <input id="email" placeholder="Email">
-    <input id="password" type="password" placeholder="Password (8+ characters)">
-    <input id="contact" placeholder="Contact for matches: phone, email or DM (sign up only)">
-    <div class="row">
-      <button onclick="signup()">Sign up</button>
-      <button onclick="login()">Log in</button>
+<header class="site-header">
+  <div class="container header-inner">
+    <a href="#browse" class="logo"><span class="logo-mark">B</span><span class="logo-text">Bart-Verse</span></a>
+    <nav class="nav">
+      <a href="#browse" data-view="browse">Browse</a>
+      <a href="#trades" data-view="trades">Trades</a>
+      <a href="#hub" data-view="hub">My hub</a>
+    </nav>
+    <div class="header-right">
+      <a href="#sell" class="btn btn-primary btn-sm">+ <span class="hide-sm">List an item</span><span class="show-sm">Sell</span></a>
+      <button id="auth-btn" class="btn btn-outline btn-sm" onclick="authButton()">Sign in</button>
     </div>
   </div>
+</header>
 
-  <div id="app" class="hidden">
-    <p>Logged in as <b id="who"></b> <button onclick="logout()" style="width:auto">Log out</button></p>
-    <h2>Post a listing</h2>
-    <input id="title" placeholder="What are you offering? (item or service)">
-    <textarea id="description" placeholder="Description"></textarea>
-    <input id="category" placeholder="Category (e.g. phones, tutoring, furniture)">
-    <select id="type" onchange="toggleWants()">
-      <option value="sell">Sell for money</option>
-      <option value="barter">Barter</option>
-      <option value="both">Sell or barter</option>
-    </select>
-    <input id="value" type="number" min="1" placeholder="Estimated value (KES)">
-    <input id="wants" class="hidden" placeholder="What do you want in return?">
-    <button onclick="addListing()">Post listing</button>
-  </div>
+<div class="container"><p id="msg" class="error"></p></div>
 
-  <div id="matchBox" class="hidden">
-    <h2>Your matches</h2>
-    <div id="matches"></div>
-  </div>
+<main>
+  <!-- BROWSE -->
+  <section id="view-browse">
+    <div class="hero">
+      <div class="container hero-inner">
+        <span class="badge-hero">5% fee per side · contacts unlock after payment</span>
+        <h1>Buy it, sell it, or swap straight across.</h1>
+        <p>Bart-Verse matches listings by value, so a fair direct trade finds you instead of the other way round.</p>
+        <div class="hero-search">
+          <div class="search-wrap">
+            <span class="icon">&#128269;</span>
+            <input id="f-search" class="input" placeholder="Search phones, laptops, chairs, bikes..." aria-label="Search listings" oninput="renderGrid()">
+          </div>
+          <a href="#trades" class="btn btn-secondary btn-lg">&#8644; See trade matches</a>
+        </div>
+        <div class="hero-points">
+          <span>&#10003; Fees shown before you confirm</span>
+          <span>&#10003; Contacts shared only after payment</span>
+        </div>
+      </div>
+    </div>
 
-  <div id="offerBox" class="hidden">
-    <h2>Your offers</h2>
-    <div id="offers"></div>
-  </div>
+    <div class="container browse-layout">
+      <aside class="panel filters">
+        <h2>Filters</h2>
+        <div class="field">
+          <label>Category</label>
+          <select id="f-category" class="select" onchange="renderGrid()"><option value="all">All categories</option></select>
+        </div>
+        <div class="field">
+          <label id="f-price-label">Price: any</label>
+          <input id="f-price" type="range" min="0" max="100000" step="500" value="100000" oninput="renderGrid()">
+        </div>
+        <div class="toggle-row">
+          <div><label for="f-trade">Open to trade only</label><small>Barter-friendly listings</small></div>
+          <input id="f-trade" type="checkbox" onchange="renderGrid()">
+        </div>
+        <button class="btn btn-ghost" onclick="resetFilters()">Reset filters</button>
+      </aside>
 
-  <h2>Listings</h2>
-  <div id="list"></div>
+      <section>
+        <div class="grid-head">
+          <h2 id="count">Loading listings...</h2>
+          <div class="sort">
+            <select id="f-sort" class="select" onchange="renderGrid()" aria-label="Sort listings">
+              <option value="recent">Newest first</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+            </select>
+          </div>
+        </div>
+        <div id="grid" class="grid"></div>
+      </section>
+    </div>
+  </section>
 
-  <script>
-    const $ = id => document.getElementById(id);
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const fee5 = v => Math.round(Number(v) * 5) / 100;
-
-    async function api(url, method = 'GET', body) {
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Something went wrong');
-      return data;
-    }
-
-    function show(err) { $('msg').textContent = err ? err.message : ''; }
-
-    function toggleWants() {
-      $('wants').classList.toggle('hidden', $('type').value === 'sell');
-    }
-
-    function offerCard(o) {
-      let status;
-      if (o.status === 'pending' && o.direction === 'received')
-        status = `<button onclick="respond(${o.id}, 'accept')" style="width:auto">Accept</button>
-                  <button onclick="respond(${o.id}, 'decline')" style="width:auto">Decline</button>`;
-      else if (o.status === 'pending')
-        status = `Waiting for ${esc(o.other_name)} to respond.`;
-      else if (o.status === 'declined')
-        status = 'Declined.';
-      else if (o.contact)
-        status = `Both fees paid. Contact ${esc(o.other_name)}: <b>${esc(o.contact)}</b>`;
-      else if (!o.i_paid)
-        status = `Accepted. Pay your fee of KES ${esc(o.my_fee)} to unlock contacts.
-                  <button onclick="payFee(${o.id})" style="width:auto">Pay fee (test)</button>`;
-      else
-        status = `You have paid. Waiting for ${esc(o.other_name)} to pay their fee.`;
-      return `<div class="card">
-        <b>${esc(o.my_title)}</b> (KES ${esc(o.my_value)}) for
-        <b>${esc(o.their_title)}</b> (KES ${esc(o.their_value)}) with ${esc(o.other_name)}<br>
-        <small>Offer ${o.direction === 'sent' ? 'sent by you' : 'received'}</small><br>
-        ${status}
-      </div>`;
-    }
-
-    async function loadMatches(user) {
-      $('matchBox').classList.toggle('hidden', !user);
-      $('offerBox').classList.toggle('hidden', !user);
-      if (!user) return;
-
-      const pairs = await api('/api/matches');
-      $('matches').innerHTML = pairs.map(m => `
-        <div class="card">
-          Your <b>${esc(m.mine.title)}</b> (KES ${esc(m.mine.value)})
-          can swap with <b>${esc(m.theirs.title)}</b> (KES ${esc(m.theirs.value)})
-          from ${esc(m.theirs.owner_name)}<br>
-          <small>Value difference: ${esc(m.diff_percent)}% - Your fee: KES ${esc(fee5(m.mine.value))}</small><br>
-          <button onclick="sendOffer(${m.mine.id}, ${m.theirs.id})" style="width:auto">Send offer</button>
-        </div>`).join('') || '<p>No matches yet. Post a barter listing and check back.</p>';
-
-      const offers = await api('/api/offers');
-      $('offers').innerHTML = offers.map(offerCard).join('') || '<p>No offers yet.</p>';
-    }
-
-    async function refresh() {
-      const { user } = await api('/api/me');
-      $('auth').classList.toggle('hidden', !!user);
-      $('app').classList.toggle('hidden', !user);
-      if (user) $('who').textContent = user.name;
-
-      const items = await api('/api/listings');
-      $('list').innerHTML = items.map(i => `
-        <div class="card">
-          <b>${esc(i.title)}</b>
-          <span class="tag">${esc(i.category)}</span>
-          <span class="tag">${esc(i.type)}</span><br>
-          Value: KES ${esc(i.value)}<br>
-          ${i.wants ? 'Wants: ' + esc(i.wants) + '<br>' : ''}
-          ${esc(i.description)}<br>
-          <small>Posted by ${esc(i.owner_name)}</small>
-          ${i.mine ? `<br><button onclick="removeListing(${i.id})" style="width:auto">Remove</button>` : ''}
-        </div>`).join('') || '<p>No listings yet.</p>';
-
-      await loadMatches(user);
-    }
-
-    async function signup() {
-      try {
-        await api('/api/signup', 'POST', {
-          name: $('name').value, email: $('email').value,
-          password: $('password').value, contact: $('contact').value
-        });
-        show(); refresh();
-      } catch (e) { show(e); }
-    }
-    async function login() {
-      try {
-        await api('/api/login', 'POST', { email: $('email').value, password: $('password').value });
-        show(); refresh();
-      } catch (e) { show(e); }
-    }
-    async function logout() { await api('/api/logout', 'POST'); refresh(); }
-
-    async function addListing() {
-      try {
-        await api('/api/listings', 'POST', {
-          title: $('title').value, description: $('description').value,
-          category: $('category').value, type: $('type').value,
-          value: $('value').value, wants: $('wants').value
-        });
-        ['title', 'description', 'category', 'value', 'wants'].forEach(id => $(id).value = '');
-        show(); refresh();
-      } catch (e) { show(e); }
-    }
-    async function removeListing(id) {
-      await api('/api/listings/' + id, 'DELETE'); refresh();
-    }
-
-    async function sendOffer(mine, theirs) {
-      try { await api('/api/offers', 'POST', { my_listing: mine, their_listing: theirs }); show(); refresh(); }
-      catch (e) { show(e); }
-    }
-    async function respond(id, action) {
-      try { await api('/api/offers/' + id + '/respond', 'POST', { action }); show(); refresh(); }
-      catch (e) { show(e); }
-    }
-    async function payFee(id) {
-      try { await api('/api/offers/' + id + '/pay', 'POST'); show(); refresh(); }
-      catch (e) { show(e); }
-    }
-
-    refresh();
-  </script>
-</body>
-</html>
+  <!-- TRADES -->
+  <section id="view-trades" class="hidden">
+    <div
