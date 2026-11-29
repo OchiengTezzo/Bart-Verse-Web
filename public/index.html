@@ -47,9 +47,14 @@
     <button onclick="addListing()">Post listing</button>
   </div>
 
-    <div id="matchBox" class="hidden">
+  <div id="matchBox" class="hidden">
     <h2>Your matches</h2>
     <div id="matches"></div>
+  </div>
+
+  <div id="offerBox" class="hidden">
+    <h2>Your offers</h2>
+    <div id="offers"></div>
   </div>
 
   <h2>Listings</h2>
@@ -59,6 +64,7 @@
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fee5 = v => Math.round(Number(v) * 5) / 100;
 
     async function api(url, method = 'GET', body) {
       const res = await fetch(url, {
@@ -75,6 +81,49 @@
 
     function toggleWants() {
       $('wants').classList.toggle('hidden', $('type').value === 'sell');
+    }
+
+    function offerCard(o) {
+      let status;
+      if (o.status === 'pending' && o.direction === 'received')
+        status = `<button onclick="respond(${o.id}, 'accept')" style="width:auto">Accept</button>
+                  <button onclick="respond(${o.id}, 'decline')" style="width:auto">Decline</button>`;
+      else if (o.status === 'pending')
+        status = `Waiting for ${esc(o.other_name)} to respond.`;
+      else if (o.status === 'declined')
+        status = 'Declined.';
+      else if (o.contact)
+        status = `Both fees paid. Contact ${esc(o.other_name)}: <b>${esc(o.contact)}</b>`;
+      else if (!o.i_paid)
+        status = `Accepted. Pay your fee of KES ${esc(o.my_fee)} to unlock contacts.
+                  <button onclick="payFee(${o.id})" style="width:auto">Pay fee (test)</button>`;
+      else
+        status = `You have paid. Waiting for ${esc(o.other_name)} to pay their fee.`;
+      return `<div class="card">
+        <b>${esc(o.my_title)}</b> (KES ${esc(o.my_value)}) for
+        <b>${esc(o.their_title)}</b> (KES ${esc(o.their_value)}) with ${esc(o.other_name)}<br>
+        <small>Offer ${o.direction === 'sent' ? 'sent by you' : 'received'}</small><br>
+        ${status}
+      </div>`;
+    }
+
+    async function loadMatches(user) {
+      $('matchBox').classList.toggle('hidden', !user);
+      $('offerBox').classList.toggle('hidden', !user);
+      if (!user) return;
+
+      const pairs = await api('/api/matches');
+      $('matches').innerHTML = pairs.map(m => `
+        <div class="card">
+          Your <b>${esc(m.mine.title)}</b> (KES ${esc(m.mine.value)})
+          can swap with <b>${esc(m.theirs.title)}</b> (KES ${esc(m.theirs.value)})
+          from ${esc(m.theirs.owner_name)}<br>
+          <small>Value difference: ${esc(m.diff_percent)}% - Your fee: KES ${esc(fee5(m.mine.value))}</small><br>
+          <button onclick="sendOffer(${m.mine.id}, ${m.theirs.id})" style="width:auto">Send offer</button>
+        </div>`).join('') || '<p>No matches yet. Post a barter listing and check back.</p>';
+
+      const offers = await api('/api/offers');
+      $('offers').innerHTML = offers.map(offerCard).join('') || '<p>No offers yet.</p>';
     }
 
     async function refresh() {
@@ -95,6 +144,8 @@
           <small>Posted by ${esc(i.owner_name)}</small>
           ${i.mine ? `<br><button onclick="removeListing(${i.id})" style="width:auto">Remove</button>` : ''}
         </div>`).join('') || '<p>No listings yet.</p>';
+
+      await loadMatches(user);
     }
 
     async function signup() {
@@ -129,22 +180,19 @@
       await api('/api/listings/' + id, 'DELETE'); refresh();
     }
 
-       async function loadMatches() {
-      const { user } = await api('/api/me');
-      $('matchBox').classList.toggle('hidden', !user);
-      if (!user) return;
-      const pairs = await api('/api/matches');
-      $('matches').innerHTML = pairs.map(m => `
-        <div class="card">
-          Your <b>${esc(m.mine.title)}</b> (KES ${esc(m.mine.value)})
-          can swap with <b>${esc(m.theirs.title)}</b> (KES ${esc(m.theirs.value)})
-          from ${esc(m.theirs.owner_name)}<br>
-          <small>Value difference: ${esc(m.diff_percent)}%</small>
-        </div>`).join('') || '<p>No matches yet. Post a barter listing and check back.</p>';
+    async function sendOffer(mine, theirs) {
+      try { await api('/api/offers', 'POST', { my_listing: mine, their_listing: theirs }); show(); refresh(); }
+      catch (e) { show(e); }
+    }
+    async function respond(id, action) {
+      try { await api('/api/offers/' + id + '/respond', 'POST', { action }); show(); refresh(); }
+      catch (e) { show(e); }
+    }
+    async function payFee(id) {
+      try { await api('/api/offers/' + id + '/pay', 'POST'); show(); refresh(); }
+      catch (e) { show(e); }
     }
 
-    const baseRefresh = refresh;
-    refresh = async () => { await baseRefresh(); await loadMatches(); };
     refresh();
   </script>
 </body>

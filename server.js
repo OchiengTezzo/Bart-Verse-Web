@@ -166,3 +166,119 @@ app.get('/api/matches', requireLogin, (req, res) => {
   }
   res.json(results);
 });
+// ---------- Offers and fees ----------
+const TEST_PAYMENTS = true; // set to false once real payments are connected
+const FEE_RATE = 0.05;      // each side pays 5% of its own item's value
+const fee = v => Math.round(v * FEE_RATE * 100) / 100;
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS offers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  listing_a INTEGER NOT NULL,
+  listing_b INTEGER NOT NULL,
+  from_user INTEGER NOT NULL,
+  to_user INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
+  fee_from REAL NOT NULL,
+  fee_to REAL NOT NULL,
+  fee_paid_from INTEGER NOT NULL DEFAULT 0,
+  fee_paid_to INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+`);
+
+app.post('/api/offers', requireLogin, (req, res) => {
+  const me = req.session.userId;
+  const get = db.prepare(
+    `SELECT * FROM listings WHERE id = ? AND status = 'active' AND type IN ('barter','both')`);
+  const a = get.get(Number(req.body.my_listing));
+  const b = get.get(Number(req.body.their_listing));
+  if (!a || !b || a.user_id !== me || b.user_id === me)
+    return res.status(400).json({ error: 'Those listings cannot be matched' });
+  if (!valuesMatch(a.value, b.value) ||
+      !overlaps(words(a.wants), offerWords(b)) ||
+      !overlaps(words(b.wants), offerWords(a)))
+    return res.status(400).json({ error: 'These listings are not a match' });
+  const exists = db.prepare(`SELECT id FROM offers WHERE status IN ('pending','accepted')
+    AND ((listing_a = ? AND listing_b = ?) OR (listing_a = ? AND listing_b = ?))`)
+    .get(a.id, b.id, b.id, a.id);
+  if (exists) return res.status(400).json({ error: 'An offer for this pair already exists' });
+  db.prepare(`INSERT INTO offers (listing_a, listing_b, from_user, to_user, fee_from, fee_to)
+              VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(a.id, b.id, me, b.user_id, fee(a.value), fee(b.value));
+  res.status(201).json({ ok: true });
+});
+
+app.get('/api/offers', requireLogin, (req, res) => {
+  const me = req.session.userId;
+  const rows = db.prepare(`
+    SELECT o.*, la.title AS a_title, la.value AS a_value,
+           lb.title AS b_title, lb.value AS b_value,
+           ua.name AS from_name, ua.contact AS from_contact,
+           ub.name AS to_name, ub.contact AS to_contact
+    FROM offers o
+    JOIN listings la ON la.id = o.listing_a
+    JOIN listings lb ON lb.id = o.listing_b
+    JOIN users ua ON ua.id = o.from_user
+    JOIN users ub ON ub.id = o.to_user
+    WHERE o.from_user = ? OR o.to_user = ?
+    ORDER BY o.id DESC
+  `).all(me, me);
+  res.json(rows.map(o => {
+    const sent = o.from_user === me;
+    const bothPaid = o.fee_paid_from && o.fee_paid_to;
+    return {
+      id: o.id,
+      status: o.status,
+      direction: sent ? 'sent' : 'received',
+      other_name: sent ? o.to_name : o.from_name,
+      my_title: sent ? o.a_title : o.b_title,
+      my_value: sent ? o.a_value : o.b_value,
+      their_title: sent ? o.b_title : o.a_title,
+      their_value: sent ? o.b_value : o.a_value,
+      my_fee: sent ? o.fee_from : o.fee_to,
+      i_paid: !!(sent ? o.fee_paid_from : o.fee_paid_to),
+      they_paid: !!(sent ? o.fee_paid_to : o.fee_paid_from),
+      // The other person's contact is sent ONLY when both fees are paid.
+      contact: bothPaid ? (sent ? o.to_contact : o.from_contact) : null
+    };
+  }));
+});
+
+app.post('/api/offers/:id/respond', requireLogin, (req, res) => {
+  const me = req.session.userId;
+  const o = db.prepare(`SELECT * FROM offers WHERE id = ? AND to_user = ? AND status = 'pending'`)
+    .get(Number(req.params.id), me);
+  if (!o) return res.status(404).json({ error: 'Offer not found' });
+  if (req.body.action === 'decline') {
+    db.prepare(`UPDATE offers SET status = 'declined' WHERE id = ?`).run(o.id);
+    return res.json({ ok: true });
+  }
+  if (req.body.action !== 'accept') return res.status(400).json({ error: 'Unknown action' });
+  const active = db.prepare(`SELECT COUNT(*) AS n FROM listings
+                             WHERE id IN (?, ?) AND status = 'active'`).get(o.listing_a, o.listing_b);
+  if (active.n !== 2) return res.status(400).json({ error: 'One of the listings is no longer available' });
+  const busy = db.prepare(`SELECT id FROM offers WHERE status = 'accepted' AND id != ?
+    AND (listing_a IN (?, ?) OR listing_b IN (?, ?))`)
+    .get(o.id, o.listing_a, o.listing_b, o.listing_a, o.listing_b);
+  if (busy) return res.status(400).json({ error: 'One of the listings is already in an accepted deal' });
+  db.prepare(`UPDATE offers SET status = 'accepted' WHERE id = ?`).run(o.id);
+  res.json({ ok: true });
+});
+
+// TEST payment: marks the fee as paid without taking money.
+// Replace with a real payment confirmation before going live.
+app.post('/api/offers/:id/pay', requireLogin, (req, res) => {
+  if (!TEST_PAYMENTS) return res.status(403).json({ error: 'Payments are not enabled yet' });
+  const me = req.session.userId;
+  const o = db.prepare(`SELECT * FROM offers WHERE id = ? AND status = 'accepted'
+                        AND (from_user = ? OR to_user = ?)`).get(Number(req.params.id), me, me);
+  if (!o) return res.status(404).json({ error: 'Offer not found' });
+  const col = o.from_user === me ? 'fee_paid_from' : 'fee_paid_to';
+  db.prepare(`UPDATE offers SET ${col} = 1 WHERE id = ?`).run(o.id);
+  const after = db.prepare('SELECT * FROM offers WHERE id = ?').get(o.id);
+  if (after.fee_paid_from && after.fee_paid_to)
+    db.prepare(`UPDATE listings SET status = 'traded' WHERE id IN (?, ?)`)
+      .run(o.listing_a, o.listing_b);
+  res.json({ ok: true });
+});
