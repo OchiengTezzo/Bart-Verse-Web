@@ -30,7 +30,17 @@ CREATE TABLE IF NOT EXISTS listings (
 );
 `);
 
-app.use(express.json());
+// Add the new listing columns if they are not there yet
+for (const col of ["condition TEXT NOT NULL DEFAULT 'good'", 'location TEXT', 'image_url TEXT']) {
+  try { db.exec(`ALTER TABLE listings ADD COLUMN ${col}`); } catch (e) { /* already added */ }
+}
+
+const fs = require('fs');
+const crypto = require('crypto');
+fs.mkdirSync('uploads', { recursive: true });
+
+app.use(express.json({ limit: '3mb' }));
+app.use('/uploads', express.static('uploads'));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'change-this-secret-before-going-live',
   resave: false,
@@ -88,7 +98,7 @@ app.get('/api/me', (req, res) => {
 app.get('/api/listings', (req, res) => {
   const rows = db.prepare(`
     SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
-           l.value, l.wants, l.created_at, u.name AS owner_name
+              l.value, l.wants, l.condition, l.location, l.image_url, l.created_at, u.name AS owner_name
     FROM listings l JOIN users u ON u.id = l.user_id
     WHERE l.status = 'active'
     ORDER BY l.id DESC
@@ -96,21 +106,40 @@ app.get('/api/listings', (req, res) => {
   res.json(rows.map(r => ({ ...r, mine: r.user_id === req.session.userId })));
 });
 
+const CONDITIONS = ['new', 'like_new', 'good', 'fair'];
+
+// Saves an uploaded JPEG (sent as a data URL) into the uploads folder and returns its web path.
+function saveImage(dataUrl) {
+  const prefix = 'data:image/jpeg;base64,';
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(prefix)) return null;
+  const buf = Buffer.from(dataUrl.slice(prefix.length), 'base64');
+  if (buf.length > 2 * 1024 * 1024) return null;
+  if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) return null; // must really be a JPEG
+  const name = `${crypto.randomUUID()}.jpg`;
+  fs.writeFileSync(`uploads/${name}`, buf);
+  return `/uploads/${name}`;
+}
+
 app.post('/api/listings', requireLogin, (req, res) => {
-  const { title, description, category, type, value, wants } = req.body;
+  const { title, description, category, type, value, wants, condition, location, image } = req.body;
   const v = Number(value);
   if (!title || !category || !['sell', 'barter', 'both'].includes(type) || !(v > 0))
     return res.status(400).json({ error: 'Title, category, type and a value above 0 are required' });
   if (type !== 'sell' && !wants)
     return res.status(400).json({ error: 'Say what you want in return for barter' });
-  db.prepare(`INSERT INTO listings (user_id, title, description, category, type, value, wants)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run(req.session.userId, title.trim(), (description || '').trim(),
-         category.trim(), type, v, (wants || '').trim());
+  if (!CONDITIONS.includes(condition))
+    return res.status(400).json({ error: 'Choose the item condition' });
+  let imageUrl = null;
+  if (image) {
+    imageUrl = saveImage(image);
+    if (!imageUrl) return res.status(400).json({ error: 'The photo must be a JPEG under 2 MB' });
+  }
+  db.prepare(`INSERT INTO listings (user_id, title, description, category, type, value, wants, condition, location, image_url)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(req.session.userId, title.trim(), (description || '').trim(), category.trim(), type, v,
+         (wants || '').trim(), condition, (location || '').trim(), imageUrl);
   res.status(201).json({ ok: true });
-});
-
-app.delete('/api/listings/:id', requireLogin, (req, res) => {
+});app.delete('/api/listings/:id', requireLogin, (req, res) => {
   db.prepare(`UPDATE listings SET status = 'removed' WHERE id = ? AND user_id = ?`)
     .run(Number(req.params.id), req.session.userId);
   res.json({ ok: true });

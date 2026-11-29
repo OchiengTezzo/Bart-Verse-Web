@@ -58,6 +58,20 @@
           <select id="f-category" class="select" onchange="renderGrid()"><option value="all">All categories</option></select>
         </div>
         <div class="field">
+          <label>Condition</label>
+          <select id="f-condition" class="select" onchange="renderGrid()">
+            <option value="all">Any condition</option>
+            <option value="new">New</option>
+            <option value="like_new">Like new</option>
+            <option value="good">Good</option>
+            <option value="fair">Fair</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Location</label>
+          <select id="f-location" class="select" onchange="renderGrid()"><option value="all">Anywhere</option></select>
+        </div>
+        <div class="field">
           <label id="f-price-label">Price: any</label>
           <input id="f-price" type="range" min="0" max="100000" step="500" value="100000" oninput="renderGrid()">
         </div>
@@ -86,4 +100,432 @@
 
   <!-- TRADES -->
   <section id="view-trades" class="hidden">
-    <div
+    <div class="page">
+      <h1>Trade matches</h1>
+      <p class="sub">Listings that fit yours: values within 7% of each other, and each side wants what the other offers.</p>
+      <div id="matches" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- MY HUB -->
+  <section id="view-hub" class="hidden">
+    <div class="page">
+      <h1>My hub</h1>
+      <p class="sub">Your offers, fees and listings in one place.</p>
+      <h2>Offers</h2>
+      <div id="offers" class="stack"></div>
+      <h2>My listings</h2>
+      <div id="my-listings" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- SELL -->
+  <section id="view-sell" class="hidden">
+    <div class="page">
+      <h1>List an item</h1>
+      <p class="sub">Tell people what you are offering and what you would swap it for.</p>
+      <div class="panel stack">
+        <div class="field"><label>Title</label><input id="s-title" class="input" placeholder="What are you offering? (item or service)"></div>
+        <div class="field"><label>Category</label>
+          <select id="s-category" class="select">
+            <option value="">Choose a category</option>
+            <option>Phones</option><option>Computers</option><option>Cameras</option><option>Audio</option>
+            <option>Electronics</option><option>Furniture</option><option>Outdoors</option><option>Bikes</option>
+            <option>Music</option><option>Home</option><option>Services</option><option>Other</option>
+          </select>
+        </div>
+        <div class="field"><label>Condition</label>
+          <select id="s-condition" class="select">
+            <option value="">Choose condition</option>
+            <option value="new">New: unused, sealed or with tags</option>
+            <option value="like_new">Like new: barely used, no visible wear</option>
+            <option value="good">Good: used with light, honest wear</option>
+            <option value="fair">Fair: works well, cosmetic flaws</option>
+          </select>
+        </div>
+        <div class="field"><label>Location</label><input id="s-location" class="input" placeholder="Town or county"></div>
+        <div class="field"><label>Listing type</label>
+          <select id="s-type" class="select" onchange="toggleWants()">
+            <option value="sell">Sell for money</option>
+            <option value="barter">Barter</option>
+            <option value="both">Sell or barter</option>
+          </select>
+        </div>
+        <div class="field"><label>Estimated value (KES)</label><input id="s-value" class="input" type="number" min="1" placeholder="e.g. 15000"></div>
+        <div class="field hidden" id="wants-field"><label>What do you want in return?</label><input id="s-wants" class="input" placeholder="e.g. laptop"></div>
+        <div class="field"><label>Photo (optional)</label>
+          <input id="s-photo" type="file" accept="image/*" onchange="pickPhoto(this)">
+          <img id="photo-preview" class="preview hidden" alt="Photo preview">
+        </div>
+        <div class="field"><label>Description</label><textarea id="s-description" class="input" placeholder="Age, what is included, anything buyers should know"></textarea></div>
+        <p class="note">Fees: when a swap is agreed, each side pays 5% of its own item's value. Contacts are shown only after both sides have paid.</p>
+        <button class="btn btn-primary" onclick="submitListing()">Post listing</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- AUTH -->
+  <section id="view-auth" class="hidden">
+    <div class="page narrow">
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="sub" id="auth-sub">Log in to list items, swap and pay fees.</p>
+      <div class="panel stack">
+        <div class="field signup-only hidden"><label>Your name</label><input id="name" class="input"></div>
+        <div class="field"><label>Email</label><input id="email" class="input" type="email"></div>
+        <div class="field"><label>Password</label><input id="password" class="input" type="password" placeholder="8+ characters"></div>
+        <div class="field signup-only hidden"><label>Contact for matches</label>
+          <input id="contact" class="input" placeholder="Phone, email or DM (shown only after both fees are paid)"></div>
+        <button id="auth-submit" class="btn btn-primary" onclick="submitAuth()">Log in</button>
+        <button id="auth-toggle" class="btn btn-ghost" onclick="toggleAuth()">New here? Create an account</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = n => 'KES ' + Number(n).toLocaleString('en-KE');
+  const fee5 = v => Math.round(Number(v) * 5) / 100;
+  const CONDITIONS = [
+    { value: 'new', label: 'New' }, { value: 'like_new', label: 'Like new' },
+    { value: 'good', label: 'Good' }, { value: 'fair', label: 'Fair' }
+  ];
+  const condLabel = v => (CONDITIONS.find(c => c.value === v) || { label: 'Unspecified' }).label;
+  const VIEWS = ['browse', 'trades', 'hub', 'sell', 'auth'];
+  let currentUser = null;
+  let allListings = [];
+  let authMode = 'login';
+  let photoData = null;
+
+  async function api(url, method = 'GET', body) {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    return data;
+  }
+
+  function show(err) {
+    $('msg').style.color = '';
+    $('msg').textContent = err ? err.message : '';
+  }
+
+  /* ---------- Routing ---------- */
+  function route() {
+    let v = (location.hash || '#browse').slice(1);
+    if (!VIEWS.includes(v)) v = 'browse';
+    if (!currentUser && ['trades', 'hub', 'sell'].includes(v)) v = 'auth';
+    VIEWS.forEach(n => $('view-' + n).classList.toggle('hidden', n !== v));
+    document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === v));
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+
+  function authButton() {
+    if (currentUser) logout(); else location.hash = '#auth';
+  }
+
+  /* ---------- Auth ---------- */
+  function toggleAuth() {
+    authMode = authMode === 'login' ? 'signup' : 'login';
+    const signup = authMode === 'signup';
+    document.querySelectorAll('.signup-only').forEach(e => e.classList.toggle('hidden', !signup));
+    $('auth-title').textContent = signup ? 'Create your account' : 'Welcome back';
+    $('auth-sub').textContent = signup ? 'Join Bart-Verse to list items and swap.' : 'Log in to list items, swap and pay fees.';
+    $('auth-submit').textContent = signup ? 'Sign up' : 'Log in';
+    $('auth-toggle').textContent = signup ? 'Already have an account? Log in' : 'New here? Create an account';
+  }
+
+  async function submitAuth() {
+    try {
+      if (authMode === 'signup') {
+        await api('/api/signup', 'POST', {
+          name: $('name').value, email: $('email').value,
+          password: $('password').value, contact: $('contact').value
+        });
+      } else {
+        await api('/api/login', 'POST', { email: $('email').value, password: $('password').value });
+      }
+      $('password').value = '';
+      show();
+      await refresh();
+      location.hash = '#browse';
+    } catch (e) { show(e); }
+  }
+
+  async function logout() {
+    await api('/api/logout', 'POST');
+    await refresh();
+    location.hash = '#browse';
+  }
+
+  /* ---------- Browse ---------- */
+  function renderHeader() {
+    $('auth-btn').textContent = currentUser ? 'Sign out' : 'Sign in';
+  }
+
+  function fillSelect(sel, allLabel, entries) {
+    const keep = sel.value;
+    sel.innerHTML = `<option value="all">${allLabel}</option>` +
+      [...entries].map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+    sel.value = entries.has(keep) ? keep : 'all';
+  }
+
+  function renderFilters() {
+    const cats = new Map();
+    const locs = new Map();
+    allListings.forEach(l => {
+      const c = l.category.trim();
+      if (c && !cats.has(c.toLowerCase())) cats.set(c.toLowerCase(), c);
+      const t = (l.location || '').trim();
+      if (t && !locs.has(t.toLowerCase())) locs.set(t.toLowerCase(), t);
+    });
+    fillSelect($('f-category'), 'All categories', cats);
+    fillSelect($('f-location'), 'Anywhere', locs);
+
+    const top = Math.max(1000, Math.ceil(Math.max(0, ...allListings.map(l => l.value)) / 1000) * 1000);
+    const slider = $('f-price');
+    const wasAny = Number(slider.value) >= Number(slider.max);
+    slider.max = top;
+    if (wasAny || Number(slider.value) > top) slider.value = top;
+  }
+
+  function cardHTML(l) {
+    const trade = l.type !== 'sell';
+    const typeLabel = l.type === 'sell' ? 'For sale' : l.type === 'barter' ? 'Barter' : 'Sale or barter';
+    const photo = l.image_url
+      ? `<img src="${esc(l.image_url)}" alt="${esc(l.title)}" loading="lazy">`
+      : 'No photo';
+    return `<div class="listing">
+      <div class="listing-img">${photo}
+        <div class="listing-badges">${trade ? '<span class="badge badge-trade">&#8644; Open to trade</span>' : ''}</div>
+      </div>
+      <div class="listing-body">
+        <div class="listing-top">
+          <h3 class="listing-title">${esc(l.title)}</h3>
+          <span class="price">${money(l.value)}</span>
+        </div>
+        <div class="meta">
+          <span class="badge badge-secondary">${esc(l.category)}</span>
+          <span class="badge badge-outline">${esc(condLabel(l.condition))}</span>
+          <span class="badge badge-outline">${typeLabel}</span>
+        </div>
+        ${l.wants ? `<p class="meta">Wants: ${esc(l.wants)}</p>` : ''}
+        ${l.description ? `<p class="meta">${esc(l.description)}</p>` : ''}
+        <div class="listing-foot row-between">
+          <span>${esc(l.owner_name)}</span>
+          ${l.location ? `<span>&#128205; ${esc(l.location)}</span>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderGrid() {
+    const term = $('f-search').value.trim().toLowerCase();
+    const cat = $('f-category').value;
+    const cond = $('f-condition').value;
+    const loc = $('f-location').value;
+    const tradeOnly = $('f-trade').checked;
+    const max = Number($('f-price').value);
+    const limit = Number($('f-price').max);
+    const sort = $('f-sort').value;
+    $('f-price-label').textContent = max >= limit ? 'Price: any' : 'Price: up to ' + money(max);
+
+    const result = allListings.filter(l => {
+      if (tradeOnly && l.type === 'sell') return false;
+      if (cat !== 'all' && l.category.trim().toLowerCase() !== cat) return false;
+      if (cond !== 'all' && l.condition !== cond) return false;
+      if (loc !== 'all' && (l.location || '').trim().toLowerCase() !== loc) return false;
+      if (max < limit && l.value > max) return false;
+      if (!term) return true;
+      return [l.title, l.description, l.category, l.wants, l.location]
+        .some(s => String(s || '').toLowerCase().includes(term));
+    });
+    result.sort((a, b) =>
+      sort === 'price-asc' ? a.value - b.value :
+      sort === 'price-desc' ? b.value - a.value : b.id - a.id);
+
+    $('count').textContent = `${result.length} item${result.length === 1 ? '' : 's'} available`;
+    $('grid').innerHTML = result.length
+      ? result.map(cardHTML).join('')
+      : `<div class="empty" style="grid-column:1/-1"><b>Nothing matches those filters yet</b>
+         Try widening the price range or clearing the category.</div>`;
+  }
+
+  function resetFilters() {
+    $('f-search').value = '';
+    $('f-category').value = 'all';
+    $('f-condition').value = 'all';
+    $('f-location').value = 'all';
+    $('f-trade').checked = false;
+    $('f-price').value = $('f-price').max;
+    renderGrid();
+  }
+
+  /* ---------- Trades ---------- */
+  async function renderTrades() {
+    const pairs = await api('/api/matches');
+    $('matches').innerHTML = pairs.map(m => `
+      <div class="panel">
+        <div>Your <b>${esc(m.mine.title)}</b> (${money(m.mine.value)})
+          can swap with <b>${esc(m.theirs.title)}</b> (${money(m.theirs.value)})
+          from ${esc(m.theirs.owner_name)}</div>
+        <div class="meta" style="margin:.5rem 0">
+          <span class="badge badge-trade">&#8644; ${esc(m.diff_percent)}% value difference</span>
+          <span>Your fee: ${money(fee5(m.mine.value))}</span>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="sendOffer(${m.mine.id}, ${m.theirs.id})">Send offer</button>
+      </div>`).join('') ||
+      `<div class="empty"><b>No matches yet</b>Post a barter listing and check back.</div>`;
+  }
+
+  async function sendOffer(mine, theirs) {
+    try {
+      await api('/api/offers', 'POST', { my_listing: mine, their_listing: theirs });
+      show();
+      await refresh();
+      location.hash = '#hub';
+    } catch (e) { show(e); }
+  }
+
+  /* ---------- My hub ---------- */
+  function offerCard(o) {
+    let status;
+    if (o.status === 'pending' && o.direction === 'received')
+      status = `<div class="row">
+        <button class="btn btn-primary btn-sm" onclick="respond(${o.id}, 'accept')">Accept</button>
+        <button class="btn btn-outline btn-sm" onclick="respond(${o.id}, 'decline')">Decline</button></div>`;
+    else if (o.status === 'pending') status = `<p class="meta">Waiting for ${esc(o.other_name)} to respond.</p>`;
+    else if (o.status === 'declined') status = `<p class="meta">Declined.</p>`;
+    else if (o.contact)
+      status = `<div class="contact-box">Both fees paid. Contact ${esc(o.other_name)}: <b>${esc(o.contact)}</b></div>`;
+    else if (!o.i_paid)
+      status = `<p class="meta" style="margin-bottom:.5rem">Accepted. Pay your fee of <b>${money(o.my_fee)}</b> to unlock contacts.</p>
+        <div class="row">
+          <input id="phone-${o.id}" class="input" style="max-width:16rem" placeholder="M-Pesa number e.g. 0712345678">
+          <button class="btn btn-primary btn-sm" onclick="payFee(${o.id})">Pay with M-Pesa</button>
+        </div>`;
+    else status = `<p class="meta">You have paid. Waiting for ${esc(o.other_name)} to pay their fee.</p>`;
+    return `<div class="panel stack">
+      <div><b>${esc(o.my_title)}</b> (${money(o.my_value)}) for
+        <b>${esc(o.their_title)}</b> (${money(o.their_value)}) with ${esc(o.other_name)}</div>
+      <div class="meta">Offer ${o.direction === 'sent' ? 'sent by you' : 'received'}</div>
+      ${status}
+    </div>`;
+  }
+
+  async function renderHub() {
+    const offers = await api('/api/offers');
+    $('offers').innerHTML = offers.map(offerCard).join('') ||
+      `<div class="empty"><b>No offers yet</b>Matches you send or receive offers on will show here.</div>`;
+    const mine = allListings.filter(l => l.mine);
+    $('my-listings').innerHTML = mine.map(l => `
+      <div class="panel row-between">
+        <div><b>${esc(l.title)}</b>
+          <div class="meta"><span class="badge badge-secondary">${esc(l.category)}</span><span>${money(l.value)}</span></div></div>
+        <button class="btn btn-outline btn-sm" onclick="removeListing(${l.id})">Remove</button>
+      </div>`).join('') ||
+      `<div class="empty"><b>No listings yet</b>Use "List an item" to post your first one.</div>`;
+  }
+
+  async function respond(id, action) {
+    try { await api('/api/offers/' + id + '/respond', 'POST', { action }); show(); refresh(); }
+    catch (e) { show(e); }
+  }
+
+  async function removeListing(id) {
+    try { await api('/api/listings/' + id, 'DELETE'); refresh(); }
+    catch (e) { show(e); }
+  }
+
+  async function payFee(id) {
+    try {
+      const phone = $('phone-' + id).value;
+      const r = await api('/api/offers/' + id + '/mpesa', 'POST', { phone });
+      $('msg').style.color = 'var(--trade)';
+      $('msg').textContent = r.message;
+      let paid = false;
+      for (let i = 0; i < 30; i++) {
+        await new Promise(ok => setTimeout(ok, 4000));
+        const s = await api('/api/offers/' + id + '/payment-status');
+        if (s.status === 'paid') { paid = true; break; }
+        if (s.status === 'failed') throw new Error('Payment was cancelled or failed. Please try again.');
+      }
+      if (paid) show();
+      else show(new Error('Still waiting for confirmation. Refresh this page after you have paid.'));
+    } catch (e) { show(e); }
+    finally { refresh(); }
+  }
+
+  /* ---------- Sell ---------- */
+  function toggleWants() {
+    $('wants-field').classList.toggle('hidden', $('s-type').value === 'sell');
+  }
+
+  // Shrinks the chosen photo to at most 900px and turns it into a JPEG before upload.
+  function pickPhoto(input) {
+    photoData = null;
+    $('photo-preview').classList.add('hidden');
+    const file = input.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { show(new Error('Please choose an image file')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      photoData = c.toDataURL('image/jpeg', 0.8);
+      $('photo-preview').src = photoData;
+      $('photo-preview').classList.remove('hidden');
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => show(new Error('Could not read that image. Try a JPEG or PNG photo.'));
+    img.src = url;
+  }
+
+  async function submitListing() {
+    try {
+      await api('/api/listings', 'POST', {
+        title: $('s-title').value, description: $('s-description').value,
+        category: $('s-category').value, condition: $('s-condition').value,
+        location: $('s-location').value, type: $('s-type').value,
+        value: $('s-value').value, wants: $('s-wants').value, image: photoData
+      });
+      ['s-title', 's-description', 's-location', 's-value', 's-wants'].forEach(id => $(id).value = '');
+      $('s-category').value = '';
+      $('s-condition').value = '';
+      $('s-photo').value = '';
+      $('photo-preview').classList.add('hidden');
+      photoData = null;
+      show();
+      await refresh();
+      location.hash = '#browse';
+    } catch (e) { show(e); }
+  }
+
+  /* ---------- Load everything ---------- */
+  async function refresh() {
+    try {
+      const { user } = await api('/api/me');
+      currentUser = user;
+      allListings = await api('/api/listings');
+      renderHeader();
+      renderFilters();
+      renderGrid();
+      if (user) { await renderTrades(); await renderHub(); }
+    } catch (e) { show(e); }
+    route();
+  }
+
+  refresh();
+</script>
+</body>
+</html>

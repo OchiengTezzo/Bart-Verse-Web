@@ -135,3 +135,10 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--primar
 .note { font-size: .8125rem; color: var(--muted-fg); background: var(--secondary); border-radius: .5rem; padding: .75rem; }
 .error { color: var(--destructive); font-size: .875rem; min-height: 1.25rem; padding-top: .5rem; }
 .contact-box { margin-top: .5rem; padding: .625rem .75rem; border-radius: .5rem; background: color-mix(in oklch, var(--trade) 15%, white); }
+/* Phase 2: photos */
+.listing-img { overflow: hidden; }
+.listing-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s; }
+.listing:hover .listing-img img { transform: scale(1.05); }
+.listing-badges { z-index: 1; }
+.preview { max-width: 12rem; border-radius: .5rem; border: 1px solid var(--border); }
+.listing-foot.row-between { align-items: center; }
