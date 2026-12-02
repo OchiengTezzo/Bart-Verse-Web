@@ -1,43 +1,58 @@
-/* Bart-Verse 3D mode. Everything here applies only when <html class="fx">,
-   so switching 3D off restores the normal look. */
+/* Bart-Verse: midnight blue and gold.
+   The 3D look applies only when <html class="fx">; switching 3D off gives the light version. */
+
+:root {
+  --primary: oklch(0.32 0.09 265);
+  --primary-fg: oklch(0.99 0.01 95);
+  --secondary: oklch(0.95 0.015 260);
+  --secondary-fg: oklch(0.3 0.07 265);
+  --accent: oklch(0.82 0.14 85);
+  --accent-fg: oklch(0.25 0.05 265);
+  --trade: oklch(0.55 0.17 255);
+  --trade-fg: oklch(0.99 0.01 95);
+  --border: oklch(0.9 0.012 260);
+  --gradient-hero: linear-gradient(140deg, oklch(0.3 0.09 265) 0%, oklch(0.22 0.07 267) 55%, oklch(0.16 0.05 270) 100%);
+}
 
 #bg3d { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; display: none; }
 html.fx #bg3d { display: block; }
 
 html.fx {
   color-scheme: dark;
-  --background: oklch(0.16 0.02 210);
+  --background: oklch(0.14 0.04 265);
   --foreground: oklch(0.96 0.01 95);
-  --card: oklch(0.21 0.025 205 / 0.72);
-  --primary: oklch(0.74 0.11 190);
-  --primary-fg: oklch(0.16 0.02 210);
-  --secondary: oklch(0.32 0.04 200 / 0.55);
-  --secondary-fg: oklch(0.94 0.02 190);
-  --muted: oklch(0.27 0.03 205);
-  --muted-fg: oklch(0.75 0.02 200);
-  --border: oklch(1 0 0 / 0.14);
+  --card: oklch(0.2 0.045 265 / 0.72);
+  --primary: oklch(0.83 0.14 85);
+  --primary-fg: oklch(0.2 0.05 265);
+  --secondary: oklch(0.3 0.06 265 / 0.55);
+  --secondary-fg: oklch(0.93 0.03 250);
+  --muted: oklch(0.25 0.05 265);
+  --muted-fg: oklch(0.74 0.03 255);
+  --border: oklch(1 0 0 / 0.13);
+  --trade: oklch(0.62 0.17 255);
   --shadow-card: 0 12px 32px -14px rgb(0 0 0 / .7);
-  --shadow-lift: 0 24px 50px -20px oklch(0.74 0.11 190 / .45);
+  --shadow-lift: 0 24px 50px -20px oklch(0.83 0.14 85 / .4);
 }
 
 html.fx body {
   background:
-    radial-gradient(1200px 700px at 78% 12%, rgb(40 150 160 / .22), transparent 60%),
-    radial-gradient(900px 600px at 8% 92%, rgb(240 170 60 / .10), transparent 60%),
-    #050b0e;
+    radial-gradient(1200px 700px at 80% 8%, rgb(60 90 210 / .30), transparent 60%),
+    radial-gradient(900px 600px at 6% 92%, rgb(232 184 74 / .12), transparent 60%),
+    #060a1c;
   background-attachment: fixed;
 }
 html.fx main, html.fx .site-footer { position: relative; z-index: 1; }
-html.fx .site-header { background: rgb(5 11 14 / .6); }
-html.fx select option { background: #0f1a1e; color: #fff; }
+html.fx .site-header { background: rgb(6 10 28 / .62); }
+html.fx select option { background: #0c1330; color: #fff; }
 
 /* Glass panels */
-html.fx .panel { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+html.fx .panel, html.fx .step { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 html.fx .contact-box { background: color-mix(in oklch, var(--trade) 28%, transparent); }
 
-/* Hero: transparent so the 3D scene shows through */
+/* Hero */
+.hero h1 em { font-style: italic; color: var(--accent); }
 html.fx .hero {
-  background: linear-gradient(90deg, rgb(5 11 14 / .82) 0%, rgb(5 11 14 / .4) 55%, rgb(5 11 14 / 0) 100%);
+  background: linear-gradient(90deg, rgb(6 10 28 / .85) 0%, rgb(6 10 28 / .42) 55%, rgb(6 10 28 / 0) 100%);
   color: #fff;
   min-height: min(78vh, 46rem);
   display: flex;
@@ -47,11 +62,31 @@ html.fx .hero-inner { width: 100%; }
 html.fx .hero h1 {
   font-size: clamp(2.6rem, 6vw, 4.75rem);
   line-height: 1.05;
-  text-shadow: 0 0 40px rgb(100 210 220 / .35);
+  text-shadow: 0 0 40px rgb(110 150 255 / .4);
 }
 html.fx .hero p, html.fx .hero-points { color: rgb(255 255 255 / .75); }
 html.fx .badge-hero { color: #fff; background: rgb(255 255 255 / .12); }
-@media (max-width: 800px) { html.fx .hero { background: rgb(5 11 14 / .55); } }
+@media (max-width: 800px) { html.fx .hero { background: rgb(6 10 28 / .6); } }
+
+/* New landing sections (both looks) */
+.section { padding-top: 2.5rem; padding-bottom: .5rem; }
+.section-head { margin-bottom: 1.25rem; }
+.section-head h2 { font-size: 1.75rem; }
+.section-head p { color: var(--muted-fg); margin-top: .25rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chip { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem .9rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+  font: inherit; font-size: .875rem; cursor: pointer; transition: .15s; }
+.chip span { font-size: .75rem; border-radius: 999px; padding: .05rem .45rem; background: var(--secondary); color: var(--secondary-fg); }
+.chip:hover { border-color: var(--accent); transform: translateY(-1px); }
+.steps { display: grid; gap: 1rem; }
+@media (min-width: 640px) { .steps { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1024px) { .steps { grid-template-columns: repeat(4, 1fr); } }
+.step { border: 1px solid var(--border); background: var(--card); border-radius: .75rem; padding: 1.25rem; box-shadow: var(--shadow-card); }
+.step h3 { font-size: 1.125rem; margin: .75rem 0 .35rem; }
+.step p { color: var(--muted-fg); font-size: .875rem; line-height: 1.5; }
+.step-no { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
+  background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: .9rem; }
 
 /* Entrance animations */
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
@@ -70,7 +105,7 @@ html.fx .listing {
 }
 html.fx .listing:hover {
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px) scale(1.02);
-  border-color: oklch(0.74 0.11 190 / .6);
+  border-color: oklch(0.83 0.14 85 / .6);
 }
 
 /* Glowing wordmark footer */
@@ -82,7 +117,7 @@ html.fx .site-footer { display: block; padding: 4rem 1rem 2.5rem; text-align: ce
   line-height: 1;
   letter-spacing: .02em;
   color: #fff;
-  text-shadow: 0 0 30px rgb(120 220 230 / .7), 0 0 90px rgb(120 220 230 / .35);
+  text-shadow: 0 0 30px rgb(232 184 74 / .6), 0 0 90px rgb(90 120 255 / .4);
   opacity: .92;
 }
 .site-footer p { margin-top: 1rem; color: var(--muted-fg); font-size: .875rem; }

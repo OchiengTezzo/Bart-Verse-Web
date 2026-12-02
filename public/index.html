@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/3d.css">
   <script>
     try {
@@ -33,7 +33,7 @@
       <a href="#trades" data-view="trades">Trades</a>
       <a href="#hub" data-view="hub">My hub</a>
     </nav>
-       <div class="header-right">
+    <div class="header-right">
       <button id="fx-btn" class="btn btn-ghost btn-sm" type="button" title="Turn 3D effects on or off">3D: On</button>
       <a href="#sell" class="btn btn-primary btn-sm">+ <span class="hide-sm">List an item</span><span class="show-sm">Sell</span></a>
       <button id="auth-btn" class="btn btn-outline btn-sm" onclick="authButton()">Sign in</button>
@@ -44,72 +44,103 @@
 <div class="container"><p id="msg" class="error"></p></div>
 
 <main>
-  <!-- BROWSE -->
+  <!-- BROWSE (landing page) -->
   <section id="view-browse">
-    <div class="hero">
-      <div class="container hero-inner">
-        <span class="badge-hero">5% fee per side · contacts unlock after payment</span>
-        <h1>Buy it, sell it, or swap straight across.</h1>
-        <p>Bart-Verse matches listings by value, so a fair direct trade finds you instead of the other way round.</p>
-        <div class="hero-search">
-          <div class="search-wrap">
-            <span class="icon">&#128269;</span>
-            <input id="f-search" class="input" placeholder="Search phones, laptops, chairs, bikes..." aria-label="Search listings" oninput="renderGrid()">
+
+    <!-- Layer 1: the introduction -->
+    <div class="intro-layer">
+      <div class="hero">
+        <div class="container hero-inner">
+          <span class="badge-hero">Fair swaps &middot; 5% fee per side &middot; contacts unlock after payment</span>
+          <h1>Trade what you have for <em>what you need.</em></h1>
+          <p>List what you own, get matched with fair trades by value, and pay a small fee only when a deal is agreed. Contacts stay private until both sides have paid.</p>
+          <div class="hero-search">
+            <div class="search-wrap">
+              <span class="icon">&#128269;</span>
+              <input id="f-search" class="input" placeholder="Search phones, laptops, chairs, bikes..." aria-label="Search listings" oninput="renderGrid()">
+            </div>
+            <a href="#trades" class="btn btn-secondary btn-lg">&#8644; See trade matches</a>
           </div>
-          <a href="#trades" class="btn btn-secondary btn-lg">&#8644; See trade matches</a>
+          <div class="hero-points">
+            <span>&#10003; Fees shown before you confirm</span>
+            <span>&#10003; Contacts shared only after payment</span>
+          </div>
         </div>
-        <div class="hero-points">
-          <span>&#10003; Fees shown before you confirm</span>
-          <span>&#10003; Contacts shared only after payment</span>
-        </div>
+        <button class="scroll-cue" type="button"
+          onclick="document.getElementById('rest').scrollIntoView({ behavior: 'smooth' })">Scroll to explore &#8595;</button>
       </div>
     </div>
 
-    <div class="container browse-layout">
-      <aside class="panel filters">
-        <h2>Filters</h2>
-        <div class="field">
-          <label>Category</label>
-          <select id="f-category" class="select" onchange="renderGrid()"><option value="all">All categories</option></select>
-        </div>
-        <div class="field">
-          <label>Condition</label>
-          <select id="f-condition" class="select" onchange="renderGrid()">
-            <option value="all">Any condition</option>
-            <option value="new">New</option>
-            <option value="like_new">Like new</option>
-            <option value="good">Good</option>
-            <option value="fair">Fair</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Location</label>
-          <select id="f-location" class="select" onchange="renderGrid()"><option value="all">Anywhere</option></select>
-        </div>
-        <div class="field">
-          <label id="f-price-label">Price: any</label>
-          <input id="f-price" type="range" min="0" max="100000" step="500" value="100000" oninput="renderGrid()">
-        </div>
-        <div class="toggle-row">
-          <div><label for="f-trade">Open to trade only</label><small>Barter-friendly listings</small></div>
-          <input id="f-trade" type="checkbox" onchange="renderGrid()">
-        </div>
-        <button class="btn btn-ghost" onclick="resetFilters()">Reset filters</button>
-      </aside>
+    <!-- Layer 2: everything else -->
+    <div class="rest-layer" id="rest">
+      <section class="container section" id="categories">
+        <div class="section-head"><h2>Shop by category</h2><p>Jump straight to what you are after.</p></div>
+        <div id="cat-chips" class="chips"></div>
+      </section>
 
-      <section>
-        <div class="grid-head">
-          <h2 id="count">Loading listings...</h2>
-          <div class="sort">
-            <select id="f-sort" class="select" onchange="renderGrid()" aria-label="Sort listings">
-              <option value="recent">Newest first</option>
-              <option value="price-asc">Price: low to high</option>
-              <option value="price-desc">Price: high to low</option>
+      <section class="container section" id="featured">
+        <div class="section-head"><h2>Fresh on Bart-Verse</h2><p>The newest listings, ready to buy or swap.</p></div>
+        <div id="featured-grid" class="grid"></div>
+      </section>
+
+      <section class="container section" id="how">
+        <div class="section-head"><h2>How a swap works</h2><p>Four steps from listing to handshake.</p></div>
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><h3>List it</h3><p>Post your item or service with a photo, its value and what you would swap it for.</p></div>
+          <div class="step"><span class="step-no">2</span><h3>Get matched</h3><p>We match listings whose values are within 7% and whose wants fit each other.</p></div>
+          <div class="step"><span class="step-no">3</span><h3>Agree and pay the fee</h3><p>Send or accept an offer. Each side pays 5% of its own item's value by M-Pesa.</p></div>
+          <div class="step"><span class="step-no">4</span><h3>Meet and swap</h3><p>Once both fees are paid, contacts unlock and you arrange the handover.</p></div>
+        </div>
+      </section>
+
+      <div class="container section"><div class="section-head"><h2>All listings</h2></div></div>
+      <div class="container browse-layout" id="all">
+        <aside class="panel filters">
+          <h2>Filters</h2>
+          <div class="field">
+            <label>Category</label>
+            <select id="f-category" class="select" onchange="renderGrid()"><option value="all">All categories</option></select>
+          </div>
+          <div class="field">
+            <label>Condition</label>
+            <select id="f-condition" class="select" onchange="renderGrid()">
+              <option value="all">Any condition</option>
+              <option value="100">100%</option>
+              <option value="75">75%</option>
+              <option value="50">50%</option>
+              <option value="second_hand">2nd Hand</option>
+              <option value="old">Old</option>
             </select>
           </div>
-        </div>
-        <div id="grid" class="grid"></div>
-      </section>
+          <div class="field">
+            <label>County</label>
+            <select id="f-county" class="select" onchange="renderGrid()"><option value="all">All counties</option></select>
+          </div>
+          <div class="field">
+            <label id="f-price-label">Price: any</label>
+            <input id="f-price" type="range" min="0" max="100000" step="500" value="100000" oninput="renderGrid()">
+          </div>
+          <div class="toggle-row">
+            <div><label for="f-trade">Trade-in only</label><small>Barter listings</small></div>
+            <input id="f-trade" type="checkbox" onchange="renderGrid()">
+          </div>
+          <button class="btn btn-ghost" onclick="resetFilters()">Reset filters</button>
+        </aside>
+
+        <section>
+          <div class="grid-head">
+            <h2 id="count">Loading listings...</h2>
+            <div class="sort">
+              <select id="f-sort" class="select" onchange="renderGrid()" aria-label="Sort listings">
+                <option value="recent">Newest first</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+              </select>
+            </div>
+          </div>
+          <div id="grid" class="grid"></div>
+        </section>
+      </div>
     </div>
   </section>
 
@@ -149,25 +180,41 @@
             <option>Music</option><option>Home</option><option>Services</option><option>Other</option>
           </select>
         </div>
+        <div class="field"><label>Listing type</label>
+          <select id="s-type" class="select" onchange="toggleWants()">
+            <option value="barter">Barter (Trade-in)</option>
+            <option value="sell">Sell</option>
+          </select>
+        </div>
+        <div class="field" id="wants-field"><label>What do you want in return?</label><input id="s-wants" class="input" placeholder="e.g. laptop"></div>
         <div class="field"><label>Condition</label>
           <select id="s-condition" class="select">
             <option value="">Choose condition</option>
-            <option value="new">New: unused, sealed or with tags</option>
-            <option value="like_new">Like new: barely used, no visible wear</option>
-            <option value="good">Good: used with light, honest wear</option>
-            <option value="fair">Fair: works well, cosmetic flaws</option>
-          </select>
-        </div>
-        <div class="field"><label>Location</label><input id="s-location" class="input" placeholder="Town or county"></div>
-        <div class="field"><label>Listing type</label>
-          <select id="s-type" class="select" onchange="toggleWants()">
-            <option value="sell">Sell for money</option>
-            <option value="barter">Barter</option>
-            <option value="both">Sell or barter</option>
+            <option value="100">100%</option>
+            <option value="75">75%</option>
+            <option value="50">50%</option>
+            <option value="second_hand">2nd Hand</option>
+            <option value="old">Old</option>
           </select>
         </div>
         <div class="field"><label>Estimated value (KES)</label><input id="s-value" class="input" type="number" min="1" placeholder="e.g. 15000"></div>
-        <div class="field hidden" id="wants-field"><label>What do you want in return?</label><input id="s-wants" class="input" placeholder="e.g. laptop"></div>
+
+        <div class="field"><label>County</label>
+          <select id="s-county" class="select" onchange="onCounty()"><option value="">Choose a county</option></select>
+        </div>
+        <div class="field"><label>Sub-county (district)</label>
+          <input id="s-subcounty" class="input" list="dl-subcounty" placeholder="Pick from the list or type your own">
+          <datalist id="dl-subcounty"></datalist>
+        </div>
+        <div class="field"><label>Location</label>
+          <input id="s-locality" class="input" list="dl-locality" oninput="onLocality()" placeholder="Pick from the list or type your own">
+          <datalist id="dl-locality"></datalist>
+        </div>
+        <div class="field"><label>Sub-location</label>
+          <input id="s-sublocation" class="input" list="dl-sublocation" placeholder="Pick from the list or type your own">
+          <datalist id="dl-sublocation"></datalist>
+        </div>
+
         <div class="field"><label>Photo (optional)</label>
           <input id="s-photo" type="file" accept="image/*" onchange="pickPhoto(this)">
           <img id="photo-preview" class="preview hidden" alt="Photo preview">
@@ -211,8 +258,8 @@
   const money = n => 'KES ' + Number(n).toLocaleString('en-KE');
   const fee5 = v => Math.round(Number(v) * 5) / 100;
   const CONDITIONS = [
-    { value: 'new', label: 'New' }, { value: 'like_new', label: 'Like new' },
-    { value: 'good', label: 'Good' }, { value: 'fair', label: 'Fair' }
+    { value: '100', label: '100%' }, { value: '75', label: '75%' }, { value: '50', label: '50%' },
+    { value: 'second_hand', label: '2nd Hand' }, { value: 'old', label: 'Old' }
   ];
   const condLabel = v => (CONDITIONS.find(c => c.value === v) || { label: 'Unspecified' }).label;
   const VIEWS = ['browse', 'trades', 'hub', 'sell', 'auth'];
@@ -220,6 +267,7 @@
   let allListings = [];
   let authMode = 'login';
   let photoData = null;
+  let LOCS = { counties: [] };
 
   async function api(url, method = 'GET', body) {
     const res = await fetch(url, {
@@ -286,29 +334,50 @@
     location.hash = '#browse';
   }
 
+  /* ---------- Kenya locations ---------- */
+  async function loadLocations() {
+    try { LOCS = await api('/api/locations'); } catch (e) { /* the sell form will show no counties */ }
+    $('s-county').innerHTML = '<option value="">Choose a county</option>' +
+      LOCS.counties.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+    $('f-county').innerHTML = '<option value="all">All counties</option>' +
+      LOCS.counties.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+  }
+
+  const countyObj = name => LOCS.counties.find(c => c.name === name);
+
+  function onCounty() {
+    const c = countyObj($('s-county').value);
+    $('dl-subcounty').innerHTML = (c ? c.subCounties : []).map(n => `<option value="${esc(n)}">`).join('');
+    $('dl-locality').innerHTML = (c ? c.localities : []).map(l => `<option value="${esc(l.name)}">`).join('');
+    $('s-subcounty').value = '';
+    $('s-locality').value = '';
+    $('s-sublocation').value = '';
+    onLocality();
+  }
+
+  function onLocality() {
+    const c = countyObj($('s-county').value);
+    const typed = $('s-locality').value.trim().toLowerCase();
+    const l = c && c.localities.find(x => x.name.toLowerCase() === typed);
+    $('dl-sublocation').innerHTML = (l ? l.areas : []).map(n => `<option value="${esc(n)}">`).join('');
+  }
+
   /* ---------- Browse ---------- */
   function renderHeader() {
     $('auth-btn').textContent = currentUser ? 'Sign out' : 'Sign in';
   }
 
-  function fillSelect(sel, allLabel, entries) {
-    const keep = sel.value;
-    sel.innerHTML = `<option value="all">${allLabel}</option>` +
-      [...entries].map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
-    sel.value = entries.has(keep) ? keep : 'all';
-  }
-
   function renderFilters() {
+    const sel = $('f-category');
+    const keep = sel.value;
     const cats = new Map();
-    const locs = new Map();
     allListings.forEach(l => {
       const c = l.category.trim();
       if (c && !cats.has(c.toLowerCase())) cats.set(c.toLowerCase(), c);
-      const t = (l.location || '').trim();
-      if (t && !locs.has(t.toLowerCase())) locs.set(t.toLowerCase(), t);
     });
-    fillSelect($('f-category'), 'All categories', cats);
-    fillSelect($('f-location'), 'Anywhere', locs);
+    sel.innerHTML = '<option value="all">All categories</option>' +
+      [...cats].map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+    sel.value = cats.has(keep) ? keep : 'all';
 
     const top = Math.max(1000, Math.ceil(Math.max(0, ...allListings.map(l => l.value)) / 1000) * 1000);
     const slider = $('f-price');
@@ -319,13 +388,16 @@
 
   function cardHTML(l) {
     const trade = l.type !== 'sell';
-    const typeLabel = l.type === 'sell' ? 'For sale' : l.type === 'barter' ? 'Barter' : 'Sale or barter';
+    const typeLabel = trade ? 'Barter (Trade-in)' : 'Sell';
+    const where = l.county
+      ? [l.sub_location || l.locality || l.sub_county, l.county].filter(Boolean).join(', ')
+      : (l.location || '');
     const photo = l.image_url
       ? `<img src="${esc(l.image_url)}" alt="${esc(l.title)}" loading="lazy">`
       : 'No photo';
     return `<div class="listing">
       <div class="listing-img">${photo}
-        <div class="listing-badges">${trade ? '<span class="badge badge-trade">&#8644; Open to trade</span>' : ''}</div>
+        <div class="listing-badges">${trade ? '<span class="badge badge-trade">&#8644; Trade-in</span>' : ''}</div>
       </div>
       <div class="listing-body">
         <div class="listing-top">
@@ -341,7 +413,7 @@
         ${l.description ? `<p class="meta">${esc(l.description)}</p>` : ''}
         <div class="listing-foot row-between">
           <span>${esc(l.owner_name)}</span>
-          ${l.location ? `<span>&#128205; ${esc(l.location)}</span>` : ''}
+          ${where ? `<span>&#128205; ${esc(where)}</span>` : ''}
         </div>
       </div>
     </div>`;
@@ -351,7 +423,7 @@
     const term = $('f-search').value.trim().toLowerCase();
     const cat = $('f-category').value;
     const cond = $('f-condition').value;
-    const loc = $('f-location').value;
+    const county = $('f-county').value;
     const tradeOnly = $('f-trade').checked;
     const max = Number($('f-price').value);
     const limit = Number($('f-price').max);
@@ -362,7 +434,7 @@
       if (tradeOnly && l.type === 'sell') return false;
       if (cat !== 'all' && l.category.trim().toLowerCase() !== cat) return false;
       if (cond !== 'all' && l.condition !== cond) return false;
-      if (loc !== 'all' && (l.location || '').trim().toLowerCase() !== loc) return false;
+      if (county !== 'all' && l.county !== county) return false;
       if (max < limit && l.value > max) return false;
       if (!term) return true;
       return [l.title, l.description, l.category, l.wants, l.location]
@@ -383,10 +455,36 @@
     $('f-search').value = '';
     $('f-category').value = 'all';
     $('f-condition').value = 'all';
-    $('f-location').value = 'all';
+    $('f-county').value = 'all';
     $('f-trade').checked = false;
     $('f-price').value = $('f-price').max;
     renderGrid();
+  }
+
+  /* ---------- Landing sections ---------- */
+  const LANDING_CATS = ['Phones', 'Computers', 'Cameras', 'Audio', 'Electronics', 'Furniture',
+    'Outdoors', 'Bikes', 'Music', 'Home', 'Services', 'Other'];
+
+  function renderLanding() {
+    const counts = {};
+    allListings.forEach(l => {
+      const k = l.category.trim().toLowerCase();
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    $('cat-chips').innerHTML = LANDING_CATS.map(c =>
+      `<button class="chip" onclick="pickCategory('${c.toLowerCase()}')">${esc(c)}<span>${counts[c.toLowerCase()] || 0}</span></button>`
+    ).join('');
+    const fresh = allListings.slice(0, 3);
+    $('featured-grid').innerHTML = fresh.length
+      ? fresh.map(cardHTML).join('')
+      : `<div class="empty" style="grid-column:1/-1"><b>No listings yet</b>Be the first: use "List an item" to post yours.</div>`;
+  }
+
+  function pickCategory(cat) {
+    const sel = $('f-category');
+    sel.value = [...sel.options].some(o => o.value === cat) ? cat : 'all';
+    renderGrid();
+    $('all').scrollIntoView({ behavior: 'smooth' });
   }
 
   /* ---------- Trades ---------- */
@@ -403,7 +501,7 @@
         </div>
         <button class="btn btn-primary btn-sm" onclick="sendOffer(${m.mine.id}, ${m.theirs.id})">Send offer</button>
       </div>`).join('') ||
-      `<div class="empty"><b>No matches yet</b>Post a barter listing and check back.</div>`;
+      `<div class="empty"><b>No matches yet</b>Post a Barter (Trade-in) listing and check back.</div>`;
   }
 
   async function sendOffer(mine, theirs) {
@@ -486,7 +584,7 @@
 
   /* ---------- Sell ---------- */
   function toggleWants() {
-    $('wants-field').classList.toggle('hidden', $('s-type').value === 'sell');
+    $('wants-field').classList.toggle('hidden', $('s-type').value !== 'barter');
   }
 
   // Shrinks the chosen photo to at most 900px and turns it into a JPEG before upload.
@@ -517,13 +615,20 @@
     try {
       await api('/api/listings', 'POST', {
         title: $('s-title').value, description: $('s-description').value,
-        category: $('s-category').value, condition: $('s-condition').value,
-        location: $('s-location').value, type: $('s-type').value,
-        value: $('s-value').value, wants: $('s-wants').value, image: photoData
+        category: $('s-category').value, type: $('s-type').value,
+        condition: $('s-condition').value, value: $('s-value').value, wants: $('s-wants').value,
+        county: $('s-county').value, sub_county: $('s-subcounty').value,
+        locality: $('s-locality').value, sub_location: $('s-sublocation').value,
+        image: photoData
       });
-      ['s-title', 's-description', 's-location', 's-value', 's-wants'].forEach(id => $(id).value = '');
+      ['s-title', 's-description', 's-value', 's-wants', 's-subcounty', 's-locality', 's-sublocation']
+        .forEach(id => $(id).value = '');
       $('s-category').value = '';
       $('s-condition').value = '';
+      $('s-county').value = '';
+      $('s-type').value = 'barter';
+      toggleWants();
+      onCounty();
       $('s-photo').value = '';
       $('photo-preview').classList.add('hidden');
       photoData = null;
@@ -541,12 +646,14 @@
       allListings = await api('/api/listings');
       renderHeader();
       renderFilters();
+      renderLanding();
       renderGrid();
       if (user) { await renderTrades(); await renderHub(); }
     } catch (e) { show(e); }
     route();
   }
 
+  loadLocations();
   refresh();
 </script>
 </body>

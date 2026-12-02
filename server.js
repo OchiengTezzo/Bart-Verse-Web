@@ -1,11 +1,23 @@
-require('dotenv').config();const express = require('express');
+require('dotenv').config();
+
+const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
 const app = express();
-const db = new DatabaseSync('database.db');
 
+// ---------- Storage (on the host, DATA_DIR points at the persistent disk) ----------
+const DATA_DIR = process.env.DATA_DIR || '.';
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const db = new DatabaseSync(path.join(DATA_DIR, 'database.db'));
+
+// ---------- Database ----------
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,31 +40,66 @@ CREATE TABLE IF NOT EXISTS listings (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
+CREATE TABLE IF NOT EXISTS offers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  listing_a INTEGER NOT NULL,
+  listing_b INTEGER NOT NULL,
+  from_user INTEGER NOT NULL,
+  to_user INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
+  fee_from REAL NOT NULL,
+  fee_to REAL NOT NULL,
+  fee_paid_from INTEGER NOT NULL DEFAULT 0,
+  fee_paid_to INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  offer_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL,
+  phone TEXT NOT NULL,
+  checkout_request_id TEXT UNIQUE,
+  merchant_request_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed')),
+  receipt TEXT,
+  result_desc TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 `);
 
-// Add the new listing columns if they are not there yet
-for (const col of ["condition TEXT NOT NULL DEFAULT 'good'", 'location TEXT', 'image_url TEXT']) {
+// Add the newer listing columns if they are not there yet
+for (const col of ["condition TEXT NOT NULL DEFAULT 'good'", 'location TEXT', 'image_url TEXT',
+                   'county TEXT', 'sub_county TEXT', 'locality TEXT', 'sub_location TEXT']) {
   try { db.exec(`ALTER TABLE listings ADD COLUMN ${col}`); } catch (e) { /* already added */ }
 }
 
-const fs = require('fs');
-const crypto = require('crypto');
-fs.mkdirSync('uploads', { recursive: true });
+// Convert listings made with the old condition names to the new ones (safe to repeat)
+db.exec(`UPDATE listings SET condition = CASE condition
+  WHEN 'new' THEN '100' WHEN 'like_new' THEN '75' WHEN 'good' THEN '50' WHEN 'fair' THEN 'second_hand'
+  ELSE condition END`);
+
+// ---------- Middleware ----------
+app.set('trust proxy', 1);
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET)
+  throw new Error('Set SESSION_SECRET before running in production');
 
 app.use(express.json({ limit: '3mb' }));
-app.use('/uploads', express.static('uploads'));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'change-this-secret-before-going-live',
   resave: false,
   saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax' }
+  cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' }
 }));
-app.use(express.static('public'));
+app.use('/uploads', express.static(UPLOAD_DIR));
+app.use(express.static(path.join(__dirname, 'public')));
 
 function requireLogin(req, res, next) {
   if (!req.session.userId) return res.status(401).json({ error: 'Please log in first' });
   next();
 }
+
+const clean = (v, max = 80) => String(v || '').trim().slice(0, max);
 
 // ---------- Accounts ----------
 app.post('/api/signup', (req, res) => {
@@ -78,7 +125,8 @@ app.post('/api/login', (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE email = ?')
     .get((email || '').trim().toLowerCase());
   if (!user || !bcrypt.compareSync(password || '', user.password_hash))
-    return res.status(400).json({ error: 'Wrong email or password' });  req.session.userId = user.id;
+    return res.status(400).json({ error: 'Wrong email or password' });
+  req.session.userId = user.id;
   res.json({ ok: true });
 });
 
@@ -93,20 +141,26 @@ app.get('/api/me', (req, res) => {
   res.json({ user: user || null });
 });
 
-// ---------- Listings ----------
-// Note: contact details are deliberately NOT returned here.
-app.get('/api/listings', (req, res) => {
-  const rows = db.prepare(`
-    SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
-              l.value, l.wants, l.condition, l.location, l.image_url, l.created_at, u.name AS owner_name
-    FROM listings l JOIN users u ON u.id = l.user_id
-    WHERE l.status = 'active'
-    ORDER BY l.id DESC
-  `).all();
-  res.json(rows.map(r => ({ ...r, mine: r.user_id === req.session.userId })));
-});
+// ---------- Kenya locations ----------
+// Read from data/kenya-locations.json (built by scripts/build-locations.mjs).
+// If the file is missing, the 47 counties are still available.
+const FALLBACK_COUNTIES = ['Baringo', 'Bomet', 'Bungoma', 'Busia', 'Elgeyo-Marakwet', 'Embu', 'Garissa',
+  'Homa Bay', 'Isiolo', 'Kajiado', 'Kakamega', 'Kericho', 'Kiambu', 'Kilifi', 'Kirinyaga', 'Kisii',
+  'Kisumu', 'Kitui', 'Kwale', 'Laikipia', 'Lamu', 'Machakos', 'Makueni', 'Mandera', 'Marsabit', 'Meru',
+  'Migori', 'Mombasa', "Murang'a", 'Nairobi', 'Nakuru', 'Nandi', 'Narok', 'Nyamira', 'Nyandarua', 'Nyeri',
+  'Samburu', 'Siaya', 'Taita-Taveta', 'Tana River', 'Tharaka-Nithi', 'Trans-Nzoia', 'Turkana',
+  'Uasin Gishu', 'Vihiga', 'Wajir', 'West Pokot'];
+let LOCATIONS = { counties: FALLBACK_COUNTIES.map(name => ({ name, subCounties: [], localities: [] })) };
+try {
+  const loaded = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'kenya-locations.json'), 'utf8'));
+  if (loaded && Array.isArray(loaded.counties) && loaded.counties.length) LOCATIONS = loaded;
+} catch (e) { /* no file yet: the 47 counties are still available */ }
+const COUNTY_NAMES = new Set(LOCATIONS.counties.map(c => c.name));
 
-const CONDITIONS = ['new', 'like_new', 'good', 'fair'];
+app.get('/api/locations', (req, res) => res.json(LOCATIONS));
+
+// ---------- Listings ----------
+const CONDITIONS = ['100', '75', '50', 'second_hand', 'old'];
 
 // Saves an uploaded JPEG (sent as a data URL) into the uploads folder and returns its web path.
 function saveImage(dataUrl) {
@@ -116,36 +170,59 @@ function saveImage(dataUrl) {
   if (buf.length > 2 * 1024 * 1024) return null;
   if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) return null; // must really be a JPEG
   const name = `${crypto.randomUUID()}.jpg`;
-  fs.writeFileSync(`uploads/${name}`, buf);
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
   return `/uploads/${name}`;
 }
 
+// Note: contact details are deliberately NOT returned here.
+app.get('/api/listings', (req, res) => {
+  const rows = db.prepare(`
+    SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
+           l.value, l.wants, l.condition, l.location, l.county, l.sub_county, l.locality, l.sub_location,
+           l.image_url, l.created_at, u.name AS owner_name
+    FROM listings l JOIN users u ON u.id = l.user_id
+    WHERE l.status = 'active'
+    ORDER BY l.id DESC
+  `).all();
+  res.json(rows.map(r => ({ ...r, mine: r.user_id === req.session.userId })));
+});
+
+// Create a listing: the type is Barter (Trade-in) or Sell
 app.post('/api/listings', requireLogin, (req, res) => {
-  const { title, description, category, type, value, wants, condition, location, image } = req.body;
+  const { title, description, category, type, value, wants, condition, image } = req.body;
   const v = Number(value);
-  if (!title || !category || !['sell', 'barter', 'both'].includes(type) || !(v > 0))
+  if (!title || !category || !['sell', 'barter'].includes(type) || !(v > 0))
     return res.status(400).json({ error: 'Title, category, type and a value above 0 are required' });
-  if (type !== 'sell' && !wants)
-    return res.status(400).json({ error: 'Say what you want in return for barter' });
+  if (type === 'barter' && !wants)
+    return res.status(400).json({ error: 'Say what you want in return for the trade-in' });
   if (!CONDITIONS.includes(condition))
     return res.status(400).json({ error: 'Choose the item condition' });
+  const county = clean(req.body.county);
+  if (!COUNTY_NAMES.has(county)) return res.status(400).json({ error: 'Choose the county' });
+  const subCounty = clean(req.body.sub_county);
+  const locality = clean(req.body.locality);
+  const subLocation = clean(req.body.sub_location);
   let imageUrl = null;
   if (image) {
     imageUrl = saveImage(image);
     if (!imageUrl) return res.status(400).json({ error: 'The photo must be a JPEG under 2 MB' });
   }
-  db.prepare(`INSERT INTO listings (user_id, title, description, category, type, value, wants, condition, location, image_url)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const display = [subLocation, locality, subCounty, county].filter(Boolean).join(', ');
+  db.prepare(`INSERT INTO listings
+      (user_id, title, description, category, type, value, wants, condition, location, image_url,
+       county, sub_county, locality, sub_location)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(req.session.userId, title.trim(), (description || '').trim(), category.trim(), type, v,
-         (wants || '').trim(), condition, (location || '').trim(), imageUrl);
+         (wants || '').trim(), condition, display, imageUrl, county, subCounty, locality, subLocation);
   res.status(201).json({ ok: true });
-});app.delete('/api/listings/:id', requireLogin, (req, res) => {
+});
+
+app.delete('/api/listings/:id', requireLogin, (req, res) => {
   db.prepare(`UPDATE listings SET status = 'removed' WHERE id = ? AND user_id = ?`)
     .run(Number(req.params.id), req.session.userId);
   res.json({ ok: true });
 });
 
-app.listen(3000, () => console.log('Running at http://localhost:3000'));
 // ---------- Matching ----------
 const MATCH_TOLERANCE = 0.07; // values must be within 7% of each other
 const STOP = new Set(['the', 'and', 'for', 'with', 'new', 'old', 'any', 'some',
@@ -195,26 +272,10 @@ app.get('/api/matches', requireLogin, (req, res) => {
   }
   res.json(results);
 });
-// ---------- Offers and fees ----------
-const TEST_PAYMENTS = false; // set to false once real payments are connected
-const FEE_RATE = 0.05;      // each side pays 5% of its own item's value
-const fee = v => Math.round(v * FEE_RATE * 100) / 100;
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS offers (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  listing_a INTEGER NOT NULL,
-  listing_b INTEGER NOT NULL,
-  from_user INTEGER NOT NULL,
-  to_user INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
-  fee_from REAL NOT NULL,
-  fee_to REAL NOT NULL,
-  fee_paid_from INTEGER NOT NULL DEFAULT 0,
-  fee_paid_to INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-`);
+// ---------- Offers and fees ----------
+const FEE_RATE = 0.05; // each side pays 5% of its own item's value
+const fee = v => Math.round(v * FEE_RATE * 100) / 100;
 
 app.post('/api/offers', requireLogin, (req, res) => {
   const me = req.session.userId;
@@ -295,42 +356,10 @@ app.post('/api/offers/:id/respond', requireLogin, (req, res) => {
   res.json({ ok: true });
 });
 
-// TEST payment: marks the fee as paid without taking money.
-// Replace with a real payment confirmation before going live.
-app.post('/api/offers/:id/pay', requireLogin, (req, res) => {
-  if (!TEST_PAYMENTS) return res.status(403).json({ error: 'Payments are not enabled yet' });
-  const me = req.session.userId;
-  const o = db.prepare(`SELECT * FROM offers WHERE id = ? AND status = 'accepted'
-                        AND (from_user = ? OR to_user = ?)`).get(Number(req.params.id), me, me);
-  if (!o) return res.status(404).json({ error: 'Offer not found' });
-  const col = o.from_user === me ? 'fee_paid_from' : 'fee_paid_to';
-  db.prepare(`UPDATE offers SET ${col} = 1 WHERE id = ?`).run(o.id);
-  const after = db.prepare('SELECT * FROM offers WHERE id = ?').get(o.id);
-  if (after.fee_paid_from && after.fee_paid_to)
-    db.prepare(`UPDATE listings SET status = 'traded' WHERE id IN (?, ?)`)
-      .run(o.listing_a, o.listing_b);
-  res.json({ ok: true });
-});
 // ---------- M-Pesa (Daraja STK Push) ----------
 const MPESA_BASE = process.env.MPESA_ENV === 'production'
   ? 'https://api.safaricom.co.ke'
   : 'https://sandbox.safaricom.co.ke';
-
-db.exec(`
-CREATE TABLE IF NOT EXISTS payments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  offer_id INTEGER NOT NULL,
-  user_id INTEGER NOT NULL,
-  amount INTEGER NOT NULL,
-  phone TEXT NOT NULL,
-  checkout_request_id TEXT UNIQUE,
-  merchant_request_id TEXT,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed')),
-  receipt TEXT,
-  result_desc TEXT,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-`);
 
 async function mpesaToken() {
   const auth = Buffer.from(
@@ -418,10 +447,11 @@ app.post('/api/offers/:id/mpesa', requireLogin, async (req, res) => {
         BusinessShortCode: process.env.MPESA_SHORTCODE,
         Password: mpesaPassword(timestamp),
         Timestamp: timestamp,
-                TransactionType: process.env.MPESA_TRANSACTION_TYPE || 'CustomerPayBillOnline',
+        // Paybill: CustomerPayBillOnline. Till number: CustomerBuyGoodsOnline with MPESA_TILL set.
+        TransactionType: process.env.MPESA_TRANSACTION_TYPE || 'CustomerPayBillOnline',
         Amount: amount,
         PartyA: phone,
-                PartyB: process.env.MPESA_TILL || process.env.MPESA_SHORTCODE,
+        PartyB: process.env.MPESA_TILL || process.env.MPESA_SHORTCODE,
         PhoneNumber: phone,
         CallBackURL: process.env.MPESA_CALLBACK_URL || 'https://example.com/api/mpesa/callback',
         AccountReference: `BV-${o.id}`,
@@ -467,3 +497,7 @@ app.post('/api/mpesa/callback', (req, res) => {
   }
   res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });
+
+// ---------- Start ----------
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Running on port ${PORT}`));
