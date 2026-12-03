@@ -68,10 +68,14 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 `);
 
-// Add the newer listing columns if they are not there yet
+// Add newer columns if they are not there yet
 for (const col of ["condition TEXT NOT NULL DEFAULT 'good'", 'location TEXT', 'image_url TEXT',
                    'county TEXT', 'sub_county TEXT', 'locality TEXT', 'sub_location TEXT']) {
   try { db.exec(`ALTER TABLE listings ADD COLUMN ${col}`); } catch (e) { /* already added */ }
+}
+for (const col of ['avatar_url TEXT', 'bio TEXT', 'county TEXT', 'sub_county TEXT',
+                   'locality TEXT', 'sub_location TEXT']) {
+  try { db.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) { /* already added */ }
 }
 
 // Convert listings made with the old condition names to the new ones (safe to repeat)
@@ -136,7 +140,7 @@ app.post('/api/logout', (req, res) => {
 
 app.get('/api/me', (req, res) => {
   if (!req.session.userId) return res.json({ user: null });
-  const user = db.prepare('SELECT id, name, email FROM users WHERE id = ?')
+  const user = db.prepare('SELECT id, name, email, avatar_url, county FROM users WHERE id = ?')
     .get(req.session.userId);
   res.json({ user: user || null });
 });
@@ -159,9 +163,7 @@ const COUNTY_NAMES = new Set(LOCATIONS.counties.map(c => c.name));
 
 app.get('/api/locations', (req, res) => res.json(LOCATIONS));
 
-// ---------- Listings ----------
-const CONDITIONS = ['100', '75', '50', 'second_hand', 'old'];
-
+// ---------- Photos ----------
 // Saves an uploaded JPEG (sent as a data URL) into the uploads folder and returns its web path.
 function saveImage(dataUrl) {
   const prefix = 'data:image/jpeg;base64,';
@@ -174,12 +176,15 @@ function saveImage(dataUrl) {
   return `/uploads/${name}`;
 }
 
+// ---------- Listings ----------
+const CONDITIONS = ['100', '75', '50', 'second_hand', 'old'];
+
 // Note: contact details are deliberately NOT returned here.
 app.get('/api/listings', (req, res) => {
   const rows = db.prepare(`
     SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
            l.value, l.wants, l.condition, l.location, l.county, l.sub_county, l.locality, l.sub_location,
-           l.image_url, l.created_at, u.name AS owner_name
+           l.image_url, l.created_at, u.name AS owner_name, u.avatar_url AS owner_avatar
     FROM listings l JOIN users u ON u.id = l.user_id
     WHERE l.status = 'active'
     ORDER BY l.id DESC
@@ -223,6 +228,41 @@ app.delete('/api/listings/:id', requireLogin, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Profile ----------
+app.get('/api/profile', requireLogin, (req, res) => {
+  const u = db.prepare(`SELECT id, name, email, contact, bio, avatar_url, county, sub_county,
+                               locality, sub_location, created_at
+                        FROM users WHERE id = ?`).get(req.session.userId);
+  res.json(u);
+});
+
+app.put('/api/profile', requireLogin, (req, res) => {
+  const name = clean(req.body.name, 60);
+  const contact = clean(req.body.contact, 100);
+  const bio = clean(req.body.bio, 300);
+  if (!name || !contact) return res.status(400).json({ error: 'Name and contact are required' });
+  const county = clean(req.body.county);
+  if (county && !COUNTY_NAMES.has(county)) return res.status(400).json({ error: 'Choose a valid county' });
+  db.prepare(`UPDATE users SET name = ?, contact = ?, bio = ?, county = ?, sub_county = ?,
+                               locality = ?, sub_location = ? WHERE id = ?`)
+    .run(name, contact, bio, county,
+         county ? clean(req.body.sub_county) : '',
+         county ? clean(req.body.locality) : '',
+         county ? clean(req.body.sub_location) : '',
+         req.session.userId);
+  res.json({ ok: true });
+});
+
+app.post('/api/profile/avatar', requireLogin, (req, res) => {
+  const url = saveImage(req.body.image);
+  if (!url) return res.status(400).json({ error: 'The photo must be a JPEG under 2 MB' });
+  const old = db.prepare('SELECT avatar_url FROM users WHERE id = ?').get(req.session.userId);
+  db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(url, req.session.userId);
+  if (old && old.avatar_url && old.avatar_url.startsWith('/uploads/'))
+    fs.unlink(path.join(UPLOAD_DIR, path.basename(old.avatar_url)), () => {});
+  res.json({ ok: true, avatar_url: url });
+});
+
 // ---------- Matching ----------
 const MATCH_TOLERANCE = 0.07; // values must be within 7% of each other
 const STOP = new Set(['the', 'and', 'for', 'with', 'new', 'old', 'any', 'some',
@@ -248,28 +288,48 @@ function valuesMatch(v1, v2) {
   return Math.abs(v1 - v2) / Math.max(v1, v2) <= MATCH_TOLERANCE;
 }
 
+// How close two listings are: 0 same location, 1 same sub-county, 2 same county, 3 different area
+const norm = s => String(s || '').trim().toLowerCase();
+function proximity(a, b) {
+  if (!a.county || norm(a.county) !== norm(b.county)) return 3;
+  if (a.locality && norm(a.locality) === norm(b.locality)) return 0;
+  if (a.sub_county && norm(a.sub_county) === norm(b.sub_county)) return 1;
+  return 2;
+}
+const WITHIN = { locality: 0, sub_county: 1, county: 2 };
+
 app.get('/api/matches', requireLogin, (req, res) => {
   const all = db.prepare(`
-    SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
-           l.value, l.wants, u.name AS owner_name
+    SELECT l.id, l.user_id, l.title, l.description, l.category, l.type, l.value, l.wants,
+           l.location, l.county, l.sub_county, l.locality,
+           u.name AS owner_name, u.avatar_url AS owner_avatar
     FROM listings l JOIN users u ON u.id = l.user_id
     WHERE l.status = 'active' AND l.type IN ('barter', 'both')
   `).all();
   const mine = all.filter(l => l.user_id === req.session.userId);
   const others = all.filter(l => l.user_id !== req.session.userId);
+  const limit = Object.hasOwn(WITHIN, req.query.within) ? WITHIN[req.query.within] : undefined;
   const results = [];
   for (const a of mine) {
     for (const b of others) {
       if (!valuesMatch(a.value, b.value)) continue;
       if (!overlaps(words(a.wants), offerWords(b))) continue;
       if (!overlaps(words(b.wants), offerWords(a))) continue;
+      const rank = proximity(a, b);
+      if (limit !== undefined && rank > limit) continue;
       results.push({
-        mine: { id: a.id, title: a.title, value: a.value },
-        theirs: { id: b.id, title: b.title, value: b.value, owner_name: b.owner_name },
-        diff_percent: Math.round(Math.abs(a.value - b.value) / Math.max(a.value, b.value) * 1000) / 10
+        mine: { id: a.id, title: a.title, value: a.value, location: a.location },
+        theirs: {
+          id: b.id, title: b.title, value: b.value, location: b.location,
+          owner_name: b.owner_name, owner_avatar: b.owner_avatar
+        },
+        diff_percent: Math.round(Math.abs(a.value - b.value) / Math.max(a.value, b.value) * 1000) / 10,
+        proximity: rank
       });
     }
   }
+  // Nearest first, then the closest values
+  results.sort((x, y) => x.proximity - y.proximity || x.diff_percent - y.diff_percent);
   res.json(results);
 });
 
@@ -304,8 +364,8 @@ app.get('/api/offers', requireLogin, (req, res) => {
   const rows = db.prepare(`
     SELECT o.*, la.title AS a_title, la.value AS a_value,
            lb.title AS b_title, lb.value AS b_value,
-           ua.name AS from_name, ua.contact AS from_contact,
-           ub.name AS to_name, ub.contact AS to_contact
+           ua.name AS from_name, ua.contact AS from_contact, ua.avatar_url AS from_avatar,
+           ub.name AS to_name, ub.contact AS to_contact, ub.avatar_url AS to_avatar
     FROM offers o
     JOIN listings la ON la.id = o.listing_a
     JOIN listings lb ON lb.id = o.listing_b
@@ -322,6 +382,7 @@ app.get('/api/offers', requireLogin, (req, res) => {
       status: o.status,
       direction: sent ? 'sent' : 'received',
       other_name: sent ? o.to_name : o.from_name,
+      other_avatar: sent ? o.to_avatar : o.from_avatar,
       my_title: sent ? o.a_title : o.b_title,
       my_value: sent ? o.a_value : o.b_value,
       their_title: sent ? o.b_title : o.a_title,

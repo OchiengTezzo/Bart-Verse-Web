@@ -68,7 +68,7 @@ html.fx .hero p, html.fx .hero-points { color: rgb(255 255 255 / .75); }
 html.fx .badge-hero { color: #fff; background: rgb(255 255 255 / .12); }
 @media (max-width: 800px) { html.fx .hero { background: rgb(6 10 28 / .6); } }
 
-/* New landing sections (both looks) */
+/* Landing sections (both looks) */
 .section { padding-top: 2.5rem; padding-bottom: .5rem; }
 .section-head { margin-bottom: 1.25rem; }
 .section-head h2 { font-size: 1.75rem; }
@@ -87,6 +87,39 @@ html.fx .badge-hero { color: #fff; background: rgb(255 255 255 / .12); }
 .step p { color: var(--muted-fg); font-size: .875rem; line-height: 1.5; }
 .step-no { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
   background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: .9rem; }
+
+/* Landing page layers:
+   Intro layer = a full-screen hero that stays pinned.
+   Remaining layer = everything else, sliding up over it like a sheet as you scroll. */
+.intro-layer { position: sticky; top: 4rem; z-index: 0; }
+.intro-layer .hero { position: relative; min-height: calc(100vh - 4rem); display: flex; align-items: center; }
+html.fx .intro-layer .hero { min-height: calc(100vh - 4rem); }
+.intro-layer .hero-inner { width: 100%; }
+.rest-layer {
+  position: relative; z-index: 2; margin-top: -1.75rem; padding-top: 1rem; padding-bottom: 2rem;
+  background: var(--background); border-radius: 1.75rem 1.75rem 0 0;
+  box-shadow: 0 -24px 60px -20px rgb(0 0 0 / .45);
+}
+html.fx .rest-layer { background: rgb(6 10 28 / .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.scroll-cue {
+  position: absolute; bottom: 3.25rem; left: 50%; transform: translateX(-50%); z-index: 1;
+  background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .35); color: #fff;
+  border-radius: 999px; padding: .5rem 1rem; font: inherit; font-size: .8125rem; cursor: pointer;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.scroll-cue:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Profile photos and names */
+.avatar {
+  display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+  object-fit: cover; flex: none; overflow: hidden; background: var(--accent); color: var(--accent-fg);
+  font-size: .8rem; font-weight: 700;
+}
+.avatar-lg { width: 6.5rem; height: 6.5rem; font-size: 2.25rem; border: 2px solid var(--accent); }
+.who { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.header-avatar { display: inline-flex; }
+.header-avatar .avatar { width: 2rem; height: 2rem; border: 1px solid var(--border); }
+.profile-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 
 /* Entrance animations */
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }

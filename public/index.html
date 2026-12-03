@@ -32,10 +32,12 @@
       <a href="#browse" data-view="browse">Browse</a>
       <a href="#trades" data-view="trades">Trades</a>
       <a href="#hub" data-view="hub">My hub</a>
+      <a href="#profile" data-view="profile">Profile</a>
     </nav>
     <div class="header-right">
       <button id="fx-btn" class="btn btn-ghost btn-sm" type="button" title="Turn 3D effects on or off">3D: On</button>
       <a href="#sell" class="btn btn-primary btn-sm">+ <span class="hide-sm">List an item</span><span class="show-sm">Sell</span></a>
+      <a id="header-avatar" href="#profile" class="header-avatar hidden" title="My profile"></a>
       <button id="auth-btn" class="btn btn-outline btn-sm" onclick="authButton()">Sign in</button>
     </div>
   </div>
@@ -87,7 +89,7 @@
         <div class="section-head"><h2>How a swap works</h2><p>Four steps from listing to handshake.</p></div>
         <div class="steps">
           <div class="step"><span class="step-no">1</span><h3>List it</h3><p>Post your item or service with a photo, its value and what you would swap it for.</p></div>
-          <div class="step"><span class="step-no">2</span><h3>Get matched</h3><p>We match listings whose values are within 7% and whose wants fit each other.</p></div>
+          <div class="step"><span class="step-no">2</span><h3>Get matched</h3><p>We match listings whose values are within 7% and whose wants fit each other, nearest to you first.</p></div>
           <div class="step"><span class="step-no">3</span><h3>Agree and pay the fee</h3><p>Send or accept an offer. Each side pays 5% of its own item's value by M-Pesa.</p></div>
           <div class="step"><span class="step-no">4</span><h3>Meet and swap</h3><p>Once both fees are paid, contacts unlock and you arrange the handover.</p></div>
         </div>
@@ -148,7 +150,16 @@
   <section id="view-trades" class="hidden">
     <div class="page">
       <h1>Trade matches</h1>
-      <p class="sub">Listings that fit yours: values within 7% of each other, and each side wants what the other offers.</p>
+      <p class="sub">Listings that fit yours: values within 7% of each other, each side wants what the other offers, and the nearest to you come first.</p>
+      <div class="field" style="max-width:18rem;margin-bottom:1rem">
+        <label>Show matches</label>
+        <select id="t-within" class="select" onchange="renderTrades()">
+          <option value="">Anywhere</option>
+          <option value="county">Same county</option>
+          <option value="sub_county">Same sub-county</option>
+          <option value="locality">Same location</option>
+        </select>
+      </div>
       <div id="matches" class="stack"></div>
     </div>
   </section>
@@ -162,6 +173,48 @@
       <div id="offers" class="stack"></div>
       <h2>My listings</h2>
       <div id="my-listings" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- PROFILE -->
+  <section id="view-profile" class="hidden">
+    <div class="page">
+      <h1>My profile</h1>
+      <p class="sub">Your photo, name, bio and area are visible to other users. Your contact stays hidden until both sides have paid their fees.</p>
+      <div class="panel stack">
+        <div class="profile-head">
+          <div id="profile-avatar"></div>
+          <div class="field" style="flex:1;min-width:14rem">
+            <label>Profile photo</label>
+            <input id="p-photo" type="file" accept="image/*" onchange="pickAvatar(this)">
+            <small class="meta">A square photo works best. It uploads as soon as you choose it.</small>
+          </div>
+        </div>
+        <div class="field"><label>Name</label><input id="p-name" class="input" maxlength="60"></div>
+        <div class="field"><label>Email</label><input id="p-email" class="input" disabled></div>
+        <div class="field"><label>Contact for matches</label>
+          <input id="p-contact" class="input" maxlength="100" placeholder="Phone, email or DM (shown only after both fees are paid)"></div>
+        <div class="field"><label>About you</label>
+          <textarea id="p-bio" class="input" maxlength="300" placeholder="A line or two about you and what you like to trade"></textarea></div>
+
+        <div class="field"><label>Your area: County</label>
+          <select id="p-county" class="select" onchange="onProfileCounty()"><option value="">Choose a county</option></select>
+        </div>
+        <div class="field"><label>Sub-county (district)</label>
+          <input id="p-subcounty" class="input" list="dl-p-subcounty" placeholder="Pick from the list or type your own">
+          <datalist id="dl-p-subcounty"></datalist>
+        </div>
+        <div class="field"><label>Location</label>
+          <input id="p-locality" class="input" list="dl-p-locality" oninput="setProfileAreas()" placeholder="Pick from the list or type your own">
+          <datalist id="dl-p-locality"></datalist>
+        </div>
+        <div class="field"><label>Sub-location</label>
+          <input id="p-sublocation" class="input" list="dl-p-sublocation" placeholder="Pick from the list or type your own">
+          <datalist id="dl-p-sublocation"></datalist>
+        </div>
+        <p class="note">Your area is used to show you trades near you, and your new listings start with this location.</p>
+        <button class="btn btn-primary" onclick="saveProfile()">Save profile</button>
+      </div>
     </div>
   </section>
 
@@ -257,17 +310,21 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = n => 'KES ' + Number(n).toLocaleString('en-KE');
   const fee5 = v => Math.round(Number(v) * 5) / 100;
+  const optionList = arr => arr.map(n => `<option value="${esc(n)}">`).join('');
   const CONDITIONS = [
     { value: '100', label: '100%' }, { value: '75', label: '75%' }, { value: '50', label: '50%' },
     { value: 'second_hand', label: '2nd Hand' }, { value: 'old', label: 'Old' }
   ];
   const condLabel = v => (CONDITIONS.find(c => c.value === v) || { label: 'Unspecified' }).label;
-  const VIEWS = ['browse', 'trades', 'hub', 'sell', 'auth'];
+  const VIEWS = ['browse', 'trades', 'hub', 'profile', 'sell', 'auth'];
+  const PROXIMITY = ['Same location', 'Same sub-county', 'Same county'];
   let currentUser = null;
   let allListings = [];
   let authMode = 'login';
   let photoData = null;
   let LOCS = { counties: [] };
+  let PROFILE = null;
+  let profileDirty = false;
 
   async function api(url, method = 'GET', body) {
     const res = await fetch(url, {
@@ -285,11 +342,19 @@
     $('msg').textContent = err ? err.message : '';
   }
 
+  // A round profile photo, or the person's first letter when there is no photo
+  function avatarHTML(url, name, big) {
+    const cls = 'avatar' + (big ? ' avatar-lg' : '');
+    if (url) return `<img class="${cls}" src="${esc(url)}" alt="${esc(name)}" loading="lazy">`;
+    const initial = esc((String(name || '?').trim()[0] || '?').toUpperCase());
+    return `<span class="${cls}">${initial}</span>`;
+  }
+
   /* ---------- Routing ---------- */
   function route() {
     let v = (location.hash || '#browse').slice(1);
     if (!VIEWS.includes(v)) v = 'browse';
-    if (!currentUser && ['trades', 'hub', 'sell'].includes(v)) v = 'auth';
+    if (!currentUser && ['trades', 'hub', 'profile', 'sell'].includes(v)) v = 'auth';
     VIEWS.forEach(n => $('view-' + n).classList.toggle('hidden', n !== v));
     document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === v));
     window.scrollTo(0, 0);
@@ -322,6 +387,7 @@
         await api('/api/login', 'POST', { email: $('email').value, password: $('password').value });
       }
       $('password').value = '';
+      profileDirty = false;
       show();
       await refresh();
       location.hash = '#browse';
@@ -330,25 +396,28 @@
 
   async function logout() {
     await api('/api/logout', 'POST');
+    PROFILE = null;
+    profileDirty = false;
     await refresh();
     location.hash = '#browse';
   }
 
   /* ---------- Kenya locations ---------- */
   async function loadLocations() {
-    try { LOCS = await api('/api/locations'); } catch (e) { /* the sell form will show no counties */ }
-    $('s-county').innerHTML = '<option value="">Choose a county</option>' +
-      LOCS.counties.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
-    $('f-county').innerHTML = '<option value="all">All counties</option>' +
-      LOCS.counties.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+    try { LOCS = await api('/api/locations'); } catch (e) { /* the forms will show no counties */ }
+    const opts = LOCS.counties.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+    $('s-county').innerHTML = '<option value="">Choose a county</option>' + opts;
+    $('p-county').innerHTML = '<option value="">Choose a county</option>' + opts;
+    $('f-county').innerHTML = '<option value="all">All counties</option>' + opts;
   }
 
   const countyObj = name => LOCS.counties.find(c => c.name === name);
 
+  // Sell form: suggestions for sub-county, location and sub-location
   function onCounty() {
     const c = countyObj($('s-county').value);
-    $('dl-subcounty').innerHTML = (c ? c.subCounties : []).map(n => `<option value="${esc(n)}">`).join('');
-    $('dl-locality').innerHTML = (c ? c.localities : []).map(l => `<option value="${esc(l.name)}">`).join('');
+    $('dl-subcounty').innerHTML = optionList(c ? c.subCounties : []);
+    $('dl-locality').innerHTML = optionList(c ? c.localities.map(l => l.name) : []);
     $('s-subcounty').value = '';
     $('s-locality').value = '';
     $('s-sublocation').value = '';
@@ -359,12 +428,110 @@
     const c = countyObj($('s-county').value);
     const typed = $('s-locality').value.trim().toLowerCase();
     const l = c && c.localities.find(x => x.name.toLowerCase() === typed);
-    $('dl-sublocation').innerHTML = (l ? l.areas : []).map(n => `<option value="${esc(n)}">`).join('');
+    $('dl-sublocation').innerHTML = optionList(l ? l.areas : []);
   }
+
+  // Profile form: the same suggestions
+  function setProfileLists() {
+    const c = countyObj($('p-county').value);
+    $('dl-p-subcounty').innerHTML = optionList(c ? c.subCounties : []);
+    $('dl-p-locality').innerHTML = optionList(c ? c.localities.map(l => l.name) : []);
+  }
+
+  function setProfileAreas() {
+    const c = countyObj($('p-county').value);
+    const typed = $('p-locality').value.trim().toLowerCase();
+    const l = c && c.localities.find(x => x.name.toLowerCase() === typed);
+    $('dl-p-sublocation').innerHTML = optionList(l ? l.areas : []);
+  }
+
+  function onProfileCounty() {
+    setProfileLists();
+    $('p-subcounty').value = '';
+    $('p-locality').value = '';
+    $('p-sublocation').value = '';
+    setProfileAreas();
+  }
+
+  /* ---------- Profile ---------- */
+  async function loadProfile() {
+    PROFILE = await api('/api/profile');
+    $('profile-avatar').innerHTML = avatarHTML(PROFILE.avatar_url, PROFILE.name, true);
+    fillProfileForm();
+    applyProfileDefaults();
+  }
+
+  function fillProfileForm() {
+    if (profileDirty || !PROFILE) return;
+    $('p-name').value = PROFILE.name || '';
+    $('p-email').value = PROFILE.email || '';
+    $('p-contact').value = PROFILE.contact || '';
+    $('p-bio').value = PROFILE.bio || '';
+    $('p-county').value = PROFILE.county || '';
+    setProfileLists();
+    $('p-subcounty').value = PROFILE.sub_county || '';
+    $('p-locality').value = PROFILE.locality || '';
+    setProfileAreas();
+    $('p-sublocation').value = PROFILE.sub_location || '';
+  }
+
+  // New listings start with the area from the profile
+  function applyProfileDefaults() {
+    if (!PROFILE || !PROFILE.county || $('s-county').value) return;
+    $('s-county').value = PROFILE.county;
+    onCounty();
+    $('s-subcounty').value = PROFILE.sub_county || '';
+    $('s-locality').value = PROFILE.locality || '';
+    onLocality();
+    $('s-sublocation').value = PROFILE.sub_location || '';
+  }
+
+  // Crops the chosen photo to a square, shrinks it to 256px and uploads it straight away
+  function pickAvatar(input) {
+    const file = input.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { show(new Error('Please choose an image file')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = async () => {
+      const size = Math.min(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      c.getContext('2d').drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 256, 256);
+      URL.revokeObjectURL(url);
+      try {
+        await api('/api/profile/avatar', 'POST', { image: c.toDataURL('image/jpeg', 0.85) });
+        input.value = '';
+        show();
+        await refresh();
+      } catch (e) { show(e); }
+    };
+    img.onerror = () => show(new Error('Could not read that image. Try a JPEG or PNG photo.'));
+    img.src = url;
+  }
+
+  async function saveProfile() {
+    try {
+      await api('/api/profile', 'PUT', {
+        name: $('p-name').value, contact: $('p-contact').value, bio: $('p-bio').value,
+        county: $('p-county').value, sub_county: $('p-subcounty').value,
+        locality: $('p-locality').value, sub_location: $('p-sublocation').value
+      });
+      profileDirty = false;
+      await refresh();
+      $('msg').style.color = 'var(--trade)';
+      $('msg').textContent = 'Profile saved';
+    } catch (e) { show(e); }
+  }
+
+  $('view-profile').addEventListener('input', () => { profileDirty = true; });
 
   /* ---------- Browse ---------- */
   function renderHeader() {
     $('auth-btn').textContent = currentUser ? 'Sign out' : 'Sign in';
+    const h = $('header-avatar');
+    h.classList.toggle('hidden', !currentUser);
+    if (currentUser) h.innerHTML = avatarHTML(currentUser.avatar_url, currentUser.name);
   }
 
   function renderFilters() {
@@ -412,7 +579,7 @@
         ${l.wants ? `<p class="meta">Wants: ${esc(l.wants)}</p>` : ''}
         ${l.description ? `<p class="meta">${esc(l.description)}</p>` : ''}
         <div class="listing-foot row-between">
-          <span>${esc(l.owner_name)}</span>
+          <span class="who">${avatarHTML(l.owner_avatar, l.owner_name)}${esc(l.owner_name)}</span>
           ${where ? `<span>&#128205; ${esc(where)}</span>` : ''}
         </div>
       </div>
@@ -489,19 +656,25 @@
 
   /* ---------- Trades ---------- */
   async function renderTrades() {
-    const pairs = await api('/api/matches');
+    const within = $('t-within').value;
+    const pairs = await api('/api/matches' + (within ? '?within=' + within : ''));
     $('matches').innerHTML = pairs.map(m => `
       <div class="panel">
-        <div>Your <b>${esc(m.mine.title)}</b> (${money(m.mine.value)})
-          can swap with <b>${esc(m.theirs.title)}</b> (${money(m.theirs.value)})
-          from ${esc(m.theirs.owner_name)}</div>
-        <div class="meta" style="margin:.5rem 0">
-          <span class="badge badge-trade">&#8644; ${esc(m.diff_percent)}% value difference</span>
+        <div class="who">
+          ${avatarHTML(m.theirs.owner_avatar, m.theirs.owner_name)}<b>${esc(m.theirs.owner_name)}</b>
+          ${m.theirs.location ? `<span class="meta">&#128205; ${esc(m.theirs.location)}</span>` : ''}
+        </div>
+        <div style="margin:.5rem 0">Your <b>${esc(m.mine.title)}</b> (${money(m.mine.value)})
+          can swap with <b>${esc(m.theirs.title)}</b> (${money(m.theirs.value)})</div>
+        <div class="meta" style="margin-bottom:.5rem">
+          ${PROXIMITY[m.proximity] ? `<span class="badge badge-trade">&#128205; ${PROXIMITY[m.proximity]}</span>` : ''}
+          <span class="badge badge-outline">&#8644; ${esc(m.diff_percent)}% value difference</span>
           <span>Your fee: ${money(fee5(m.mine.value))}</span>
         </div>
         <button class="btn btn-primary btn-sm" onclick="sendOffer(${m.mine.id}, ${m.theirs.id})">Send offer</button>
       </div>`).join('') ||
-      `<div class="empty"><b>No matches yet</b>Post a Barter (Trade-in) listing and check back.</div>`;
+      `<div class="empty"><b>${within ? 'No matches in that area yet' : 'No matches yet'}</b>${
+        within ? 'Try a wider area.' : 'Post a Barter (Trade-in) listing and check back.'}</div>`;
   }
 
   async function sendOffer(mine, theirs) {
@@ -532,8 +705,9 @@
         </div>`;
     else status = `<p class="meta">You have paid. Waiting for ${esc(o.other_name)} to pay their fee.</p>`;
     return `<div class="panel stack">
-      <div><b>${esc(o.my_title)}</b> (${money(o.my_value)}) for
-        <b>${esc(o.their_title)}</b> (${money(o.their_value)}) with ${esc(o.other_name)}</div>
+      <div class="who">${avatarHTML(o.other_avatar, o.other_name)}
+        <span><b>${esc(o.my_title)}</b> (${money(o.my_value)}) for
+        <b>${esc(o.their_title)}</b> (${money(o.their_value)}) with ${esc(o.other_name)}</span></div>
       <div class="meta">Offer ${o.direction === 'sent' ? 'sent by you' : 'received'}</div>
       ${status}
     </div>`;
@@ -648,13 +822,12 @@
       renderFilters();
       renderLanding();
       renderGrid();
-      if (user) { await renderTrades(); await renderHub(); }
+      if (user) { await loadProfile(); await renderTrades(); await renderHub(); }
     } catch (e) { show(e); }
     route();
   }
 
-  loadLocations();
-  refresh();
+  loadLocations().then(refresh);
 </script>
 </body>
 </html>
