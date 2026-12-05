@@ -74,7 +74,11 @@ for (const col of ["condition TEXT NOT NULL DEFAULT 'good'", 'location TEXT', 'i
   try { db.exec(`ALTER TABLE listings ADD COLUMN ${col}`); } catch (e) { /* already added */ }
 }
 for (const col of ['avatar_url TEXT', 'bio TEXT', 'county TEXT', 'sub_county TEXT',
-                   'locality TEXT', 'sub_location TEXT']) {
+                   'locality TEXT', 'sub_location TEXT',
+                   'show_photo INTEGER NOT NULL DEFAULT 1',
+                   'notify_matches INTEGER NOT NULL DEFAULT 1',
+                   'notify_offers INTEGER NOT NULL DEFAULT 1',
+                   'notify_payments INTEGER NOT NULL DEFAULT 1']) {
   try { db.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) { /* already added */ }
 }
 
@@ -134,8 +138,12 @@ app.post('/api/login', (req, res) => {
   res.json({ ok: true });
 });
 
+// Logging out destroys the session on the server and clears the cookie
 app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  req.session.destroy(() => {
+    res.clearCookie('connect.sid');
+    res.json({ ok: true });
+  });
 });
 
 app.get('/api/me', (req, res) => {
@@ -143,6 +151,52 @@ app.get('/api/me', (req, res) => {
   const user = db.prepare('SELECT id, name, email, avatar_url, county FROM users WHERE id = ?')
     .get(req.session.userId);
   res.json({ user: user || null });
+});
+
+// ---------- Account settings ----------
+app.get('/api/settings', requireLogin, (req, res) => {
+  const s = db.prepare(`SELECT show_photo, notify_matches, notify_offers, notify_payments
+                        FROM users WHERE id = ?`).get(req.session.userId);
+  res.json(s);
+});
+
+app.put('/api/settings', requireLogin, (req, res) => {
+  const flag = v => (v ? 1 : 0);
+  const b = req.body || {};
+  db.prepare(`UPDATE users SET show_photo = ?, notify_matches = ?, notify_offers = ?, notify_payments = ?
+              WHERE id = ?`)
+    .run(flag(b.show_photo), flag(b.notify_matches), flag(b.notify_offers), flag(b.notify_payments),
+         req.session.userId);
+  res.json({ ok: true });
+});
+
+app.post('/api/account/password', requireLogin, (req, res) => {
+  const { old_password, new_password } = req.body || {};
+  if (!old_password || !new_password)
+    return res.status(400).json({ error: 'Enter your old and new password' });
+  if (String(new_password).length < 8)
+    return res.status(400).json({ error: 'New password must be at least 8 characters' });
+  const u = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.session.userId);
+  if (!u || !bcrypt.compareSync(String(old_password), u.password_hash))
+    return res.status(400).json({ error: 'Your old password is not correct' });
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+    .run(bcrypt.hashSync(String(new_password), 10), req.session.userId);
+  res.json({ ok: true });
+});
+
+app.post('/api/account/email', requireLogin, (req, res) => {
+  const email = clean(req.body && req.body.email, 120).toLowerCase();
+  const password = String((req.body && req.body.password) || '');
+  if (!email.includes('@')) return res.status(400).json({ error: 'Enter a valid email' });
+  const u = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.session.userId);
+  if (!u || !bcrypt.compareSync(password, u.password_hash))
+    return res.status(400).json({ error: 'Your password is not correct' });
+  try {
+    db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, req.session.userId);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(400).json({ error: 'That email is already in use' });
+  }
 });
 
 // ---------- Kenya locations ----------
@@ -180,11 +234,13 @@ function saveImage(dataUrl) {
 const CONDITIONS = ['100', '75', '50', 'second_hand', 'old'];
 
 // Note: contact details are deliberately NOT returned here.
+// A user who turned off "show my profile photo" appears without a photo.
 app.get('/api/listings', (req, res) => {
   const rows = db.prepare(`
     SELECT l.id, l.user_id, l.title, l.description, l.category, l.type,
            l.value, l.wants, l.condition, l.location, l.county, l.sub_county, l.locality, l.sub_location,
-           l.image_url, l.created_at, u.name AS owner_name, u.avatar_url AS owner_avatar
+           l.image_url, l.created_at, u.name AS owner_name,
+           CASE WHEN u.show_photo = 1 THEN u.avatar_url END AS owner_avatar
     FROM listings l JOIN users u ON u.id = l.user_id
     WHERE l.status = 'active'
     ORDER BY l.id DESC
@@ -302,7 +358,8 @@ app.get('/api/matches', requireLogin, (req, res) => {
   const all = db.prepare(`
     SELECT l.id, l.user_id, l.title, l.description, l.category, l.type, l.value, l.wants,
            l.location, l.county, l.sub_county, l.locality,
-           u.name AS owner_name, u.avatar_url AS owner_avatar
+           u.name AS owner_name,
+           CASE WHEN u.show_photo = 1 THEN u.avatar_url END AS owner_avatar
     FROM listings l JOIN users u ON u.id = l.user_id
     WHERE l.status = 'active' AND l.type IN ('barter', 'both')
   `).all();
@@ -364,8 +421,10 @@ app.get('/api/offers', requireLogin, (req, res) => {
   const rows = db.prepare(`
     SELECT o.*, la.title AS a_title, la.value AS a_value,
            lb.title AS b_title, lb.value AS b_value,
-           ua.name AS from_name, ua.contact AS from_contact, ua.avatar_url AS from_avatar,
-           ub.name AS to_name, ub.contact AS to_contact, ub.avatar_url AS to_avatar
+           ua.name AS from_name, ua.contact AS from_contact,
+           CASE WHEN ua.show_photo = 1 THEN ua.avatar_url END AS from_avatar,
+           ub.name AS to_name, ub.contact AS to_contact,
+           CASE WHEN ub.show_photo = 1 THEN ub.avatar_url END AS to_avatar
     FROM offers o
     JOIN listings la ON la.id = o.listing_a
     JOIN listings lb ON lb.id = o.listing_b

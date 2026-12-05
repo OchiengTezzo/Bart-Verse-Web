@@ -27,11 +27,13 @@
 
 <header class="site-header">
   <div class="container header-inner">
+    <button class="btn btn-ghost btn-sm menu-btn" type="button" onclick="openDrawer()" aria-label="Open menu">&#9776;</button>
     <a href="#browse" class="logo"><span class="logo-mark">B</span><span class="logo-text">Bart-Verse</span></a>
     <nav class="nav">
       <a href="#browse" data-view="browse">Browse</a>
       <a href="#trades" data-view="trades">Trades</a>
       <a href="#hub" data-view="hub">My hub</a>
+      <a href="#alerts" data-view="alerts">Alerts<span id="nav-dot" class="dot hidden"></span></a>
       <a href="#profile" data-view="profile">Profile</a>
     </nav>
     <div class="header-right">
@@ -42,6 +44,43 @@
     </div>
   </div>
 </header>
+
+<div id="drawer-backdrop" class="drawer-backdrop hidden" onclick="closeDrawer()"></div>
+<aside id="drawer" class="drawer" aria-label="Menu">
+  <div id="drawer-head" class="drawer-head"></div>
+  <nav class="drawer-nav" onclick="if (event.target.closest('a')) closeDrawer()">
+    <a href="#browse" data-view="browse">Home</a>
+    <a href="#trades" data-view="trades">Explore trades</a>
+    <a href="#alerts" data-view="alerts">Alerts<span id="drawer-dot" class="dot hidden"></span></a>
+    <a href="#hub" data-view="hub">My hub</a>
+    <a href="#profile" data-view="profile">Profile</a>
+    <a href="#settings" data-view="settings">Settings</a>
+    <a href="#about" data-view="about">About Bart-Verse</a>
+    <a href="#help" data-view="help">Help and support</a>
+    <a href="#terms" data-view="terms">Terms and privacy</a>
+    <button id="drawer-auth" type="button" onclick="drawerAuth()">Sign in</button>
+  </nav>
+</aside>
+
+<div id="confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-card">
+    <h2 id="confirm-title">Are you sure?</h2>
+    <p id="confirm-text"></p>
+    <div class="row">
+      <button class="btn btn-outline" type="button" onclick="closeConfirm()">Cancel</button>
+      <button id="confirm-ok" class="btn btn-primary" type="button" onclick="runConfirm()">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<nav class="bottom-bar" aria-label="Main">
+  <a href="#browse" data-view="browse"><span class="bb-ico">&#8962;</span><span>Home</span></a>
+  <a href="#trades" data-view="trades"><span class="bb-ico">&#8644;</span><span>Explore</span></a>
+  <a href="#alerts" data-view="alerts"><span class="bb-ico">&#128276;</span><span>Alerts</span><span id="bb-dot" class="dot hidden"></span></a>
+  <a href="#profile" data-view="profile"><span class="bb-ico">&#128100;</span><span>Profile</span></a>
+</nav>
 
 <div class="container"><p id="msg" class="error"></p></div>
 
@@ -146,7 +185,7 @@
     </div>
   </section>
 
-  <!-- TRADES -->
+  <!-- TRADES (Explore) -->
   <section id="view-trades" class="hidden">
     <div class="page">
       <h1>Trade matches</h1>
@@ -161,6 +200,15 @@
         </select>
       </div>
       <div id="matches" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- ALERTS -->
+  <section id="view-alerts" class="hidden">
+    <div class="page">
+      <h1>Alerts</h1>
+      <p class="sub">What needs your attention. Choose which alerts you see in Settings.</p>
+      <div id="alerts" class="stack"></div>
     </div>
   </section>
 
@@ -181,6 +229,10 @@
     <div class="page">
       <h1>My profile</h1>
       <p class="sub">Your photo, name, bio and area are visible to other users. Your contact stays hidden until both sides have paid their fees.</p>
+      <div class="row" style="margin-bottom:1rem">
+        <a class="btn btn-outline btn-sm" href="#hub">My hub</a>
+        <a class="btn btn-outline btn-sm" href="#settings">Settings</a>
+      </div>
       <div class="panel stack">
         <div class="profile-head">
           <div id="profile-avatar"></div>
@@ -215,6 +267,65 @@
         <p class="note">Your area is used to show you trades near you, and your new listings start with this location.</p>
         <button class="btn btn-primary" onclick="saveProfile()">Save profile</button>
       </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="hidden">
+    <div class="page">
+      <h1>Settings</h1>
+      <p class="sub">Your account, privacy, alerts and app preferences.</p>
+
+      <h2>Account</h2>
+      <div class="panel stack">
+        <h3>Change email</h3>
+        <div class="field"><label>Current email</label><input id="st-current-email" class="input" disabled></div>
+        <div class="field"><label>New email</label><input id="st-email" class="input" type="email" autocomplete="off"></div>
+        <div class="field"><label>Your password</label><input id="st-email-pw" class="input" type="password" autocomplete="current-password"></div>
+        <button class="btn btn-primary" onclick="changeEmail()">Update email</button>
+      </div>
+      <div class="panel stack" style="margin-top:1rem">
+        <h3>Change password</h3>
+        <div class="field"><label>Old password</label><input id="st-old" class="input" type="password" autocomplete="current-password"></div>
+        <div class="field"><label>New password</label><input id="st-new" class="input" type="password" autocomplete="new-password" placeholder="8+ characters"></div>
+        <div class="field"><label>Confirm new password</label><input id="st-new2" class="input" type="password" autocomplete="new-password"></div>
+        <button class="btn btn-primary" onclick="changePassword()">Change password</button>
+      </div>
+
+      <h2>Privacy</h2>
+      <div class="panel stack">
+        <div class="toggle-row">
+          <div><label for="st-photo">Show my profile photo</label><small>When off, other users see your first letter instead.</small></div>
+          <input id="st-photo" type="checkbox" onchange="saveSettings()">
+        </div>
+      </div>
+
+      <h2>Alerts</h2>
+      <div class="panel stack">
+        <div class="toggle-row">
+          <div><label for="st-matches">New trade matches</label><small>Listings that fit yours</small></div>
+          <input id="st-matches" type="checkbox" onchange="saveSettings()">
+        </div>
+        <div class="toggle-row">
+          <div><label for="st-offers">Offers</label><small>Offers sent to you and answers to yours</small></div>
+          <input id="st-offers" type="checkbox" onchange="saveSettings()">
+        </div>
+        <div class="toggle-row">
+          <div><label for="st-payments">Fees and contacts</label><small>Fees to pay and contacts unlocked</small></div>
+          <input id="st-payments" type="checkbox" onchange="saveSettings()">
+        </div>
+      </div>
+
+      <h2>App preferences</h2>
+      <div class="panel stack">
+        <div class="toggle-row">
+          <div><label for="st-fx">3D effects</label><small>The 3D scene, tilt and dark glass look</small></div>
+          <input id="st-fx" type="checkbox" onchange="toggleFxFromSettings()">
+        </div>
+      </div>
+
+      <h2>Session</h2>
+      <div class="panel"><button class="btn btn-outline" onclick="askLogout()">Log out</button></div>
     </div>
   </section>
 
@@ -279,6 +390,80 @@
     </div>
   </section>
 
+  <!-- ABOUT -->
+  <section id="view-about" class="hidden">
+    <div class="page prose">
+      <h1>About Bart-Verse</h1>
+      <p class="sub">A trading place for second-hand and new goods and services.</p>
+      <h2>What it is</h2>
+      <p>Bart-Verse lets you sell, or swap what you have for what you need. Listings are matched by value, so a fair trade finds you, and the nearest matches come first.</p>
+      <h2>How it works</h2>
+      <ul>
+        <li>List an item or service with its condition, value and area.</li>
+        <li>We match listings whose values are within 7% and whose wants fit each other.</li>
+        <li>Send or accept an offer. Each side pays 5% of its own item's value as a fee, by M-Pesa.</li>
+        <li>Once both fees are paid, you can see each other's contact and arrange the handover.</li>
+      </ul>
+      <h2>Contact</h2>
+      <p class="support-contact"></p>
+    </div>
+  </section>
+
+  <!-- HELP -->
+  <section id="view-help" class="hidden">
+    <div class="page">
+      <h1>Help and support</h1>
+      <p class="sub">Quick answers to common questions.</p>
+      <div class="faq stack">
+        <details><summary>How do I list an item?</summary>
+          <p>Tap List an item, choose Barter (Trade-in) or Sell, add the condition, value, your area and a photo, then post it.</p></details>
+        <details><summary>What do the condition options mean?</summary>
+          <p>They describe the state of the item as you see it: 100%, 75%, 50%, 2nd Hand or Old. Be honest, it builds trust.</p></details>
+        <details><summary>How are trades matched?</summary>
+          <p>Two Barter (Trade-in) listings match when their values are within 7% of each other and each one wants what the other offers. The nearest to you come first.</p></details>
+        <details><summary>How do fees work?</summary>
+          <p>When an offer is accepted, each side pays 5% of its own item's value by M-Pesa. You only pay if you agree to the trade.</p></details>
+        <details><summary>Why can't I see the other person's contact?</summary>
+          <p>Contacts unlock only after both sides have paid their fee. Check My hub to see who still has to pay.</p></details>
+        <details><summary>How do I change my password or email?</summary>
+          <p>Open Settings, then use Change password or Change email. You need your current password to change either.</p></details>
+        <details><summary>How do I hide my photo?</summary>
+          <p>In Settings, under Privacy, turn off Show my profile photo.</p></details>
+      </div>
+      <h2 style="margin-top:2rem">Still stuck?</h2>
+      <p class="meta support-contact"></p>
+    </div>
+  </section>
+
+  <!-- TERMS AND PRIVACY -->
+  <section id="view-terms" class="hidden">
+    <div class="page prose">
+      <h1>Terms and privacy</h1>
+      <p class="sub">A plain-language summary of how Bart-Verse works.</p>
+      <h2>Using Bart-Verse</h2>
+      <p>You must give accurate details about your items, including condition, value and location. Bart-Verse brings buyers and swappers together. Trades are agreed between users, and we are not a party to them.</p>
+      <h2>Fees</h2>
+      <p>When an offer is accepted, each side pays a fee of 5% of its own item's value by M-Pesa. Contacts unlock only after both fees are paid.</p>
+      <h2>What we collect</h2>
+      <ul>
+        <li>Your name, email, contact (phone, email or DM) and a password, stored in a protected form.</li>
+        <li>Your profile photo, bio and area, if you add them.</li>
+        <li>Your listings and offers, and the records of fee payments.</li>
+      </ul>
+      <h2>Who sees what</h2>
+      <ul>
+        <li>Other users can see your name, listings, area and, unless you turn it off, your profile photo.</li>
+        <li>Your contact is shown to the other person only after both fees are paid.</li>
+        <li>Your email and password are never shown to other users.</li>
+      </ul>
+      <h2>Cookies</h2>
+      <p>We use one cookie to keep you signed in. Logging out clears it.</p>
+      <h2>Your choices</h2>
+      <p>You can edit your details, hide your photo and change your alert preferences in Settings. To ask for your data to be corrected or deleted, contact us.</p>
+      <p class="support-contact"></p>
+    </div>
+  </section>
+
   <!-- AUTH -->
   <section id="view-auth" class="hidden">
     <div class="page narrow">
@@ -292,6 +477,7 @@
           <input id="contact" class="input" placeholder="Phone, email or DM (shown only after both fees are paid)"></div>
         <button id="auth-submit" class="btn btn-primary" onclick="submitAuth()">Log in</button>
         <button id="auth-toggle" class="btn btn-ghost" onclick="toggleAuth()">New here? Create an account</button>
+        <p class="meta">By continuing you agree to the <a href="#terms" style="text-decoration:underline">terms and privacy</a>.</p>
       </div>
     </div>
   </section>
@@ -305,6 +491,9 @@
 <script type="module" src="/fx3d.js"></script>
 
 <script>
+  // Put your support email here, e.g. 'support@your-site.com'. Leave empty until you have one.
+  const SUPPORT_EMAIL = '';
+
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -316,7 +505,8 @@
     { value: 'second_hand', label: '2nd Hand' }, { value: 'old', label: 'Old' }
   ];
   const condLabel = v => (CONDITIONS.find(c => c.value === v) || { label: 'Unspecified' }).label;
-  const VIEWS = ['browse', 'trades', 'hub', 'profile', 'sell', 'auth'];
+  const VIEWS = ['browse', 'trades', 'alerts', 'hub', 'profile', 'settings', 'sell', 'about', 'help', 'terms', 'auth'];
+  const PROTECTED = ['trades', 'alerts', 'hub', 'profile', 'settings', 'sell'];
   const PROXIMITY = ['Same location', 'Same sub-county', 'Same county'];
   let currentUser = null;
   let allListings = [];
@@ -324,7 +514,12 @@
   let photoData = null;
   let LOCS = { counties: [] };
   let PROFILE = null;
+  let SETTINGS = null;
+  let OFFERS = [];
+  let PAIRS = [];
   let profileDirty = false;
+  let confirmAction = null;
+  let toastTimer = null;
 
   async function api(url, method = 'GET', body) {
     const res = await fetch(url, {
@@ -342,6 +537,16 @@
     $('msg').textContent = err ? err.message : '';
   }
 
+  // A short message at the bottom of the screen
+  function toast(text, bad) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.toggle('bad', !!bad);
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), 3000);
+  }
+
   // A round profile photo, or the person's first letter when there is no photo
   function avatarHTML(url, name, big) {
     const cls = 'avatar' + (big ? ' avatar-lg' : '');
@@ -350,19 +555,60 @@
     return `<span class="${cls}">${initial}</span>`;
   }
 
-  /* ---------- Routing ---------- */
+  /* ---------- Menu, confirm box and routing ---------- */
+  function openDrawer() {
+    $('drawer').classList.add('open');
+    $('drawer-backdrop').classList.remove('hidden');
+  }
+  function closeDrawer() {
+    $('drawer').classList.remove('open');
+    $('drawer-backdrop').classList.add('hidden');
+  }
+  function drawerAuth() {
+    if (currentUser) askLogout();
+    else { closeDrawer(); location.hash = '#auth'; }
+  }
+
+  function confirmBox(title, text, okLabel, action) {
+    $('confirm-title').textContent = title;
+    $('confirm-text').textContent = text;
+    $('confirm-ok').textContent = okLabel;
+    confirmAction = action;
+    $('confirm').classList.remove('hidden');
+  }
+  function closeConfirm() {
+    $('confirm').classList.add('hidden');
+    confirmAction = null;
+  }
+  async function runConfirm() {
+    const action = confirmAction;
+    closeConfirm();
+    if (action) await action();
+  }
+  function askLogout() {
+    closeDrawer();
+    confirmBox('Log out?', 'You will be signed out on this device and your session will be cleared.', 'Log out', logout);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeDrawer(); closeConfirm(); }
+  });
+
   function route() {
     let v = (location.hash || '#browse').slice(1);
     if (!VIEWS.includes(v)) v = 'browse';
-    if (!currentUser && ['trades', 'hub', 'profile', 'sell'].includes(v)) v = 'auth';
+    if (!currentUser && PROTECTED.includes(v)) v = 'auth';
     VIEWS.forEach(n => $('view-' + n).classList.toggle('hidden', n !== v));
-    document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === v));
+    document.querySelectorAll('.nav a, .bottom-bar a, .drawer-nav a')
+      .forEach(a => a.classList.toggle('active', a.dataset.view === v));
+    if (v === 'settings') syncFxToggle();
+    closeDrawer();
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);
 
   function authButton() {
-    if (currentUser) logout(); else location.hash = '#auth';
+    if (currentUser) askLogout(); else location.hash = '#auth';
   }
 
   /* ---------- Auth ---------- */
@@ -395,11 +641,11 @@
   }
 
   async function logout() {
-    await api('/api/logout', 'POST');
-    PROFILE = null;
-    profileDirty = false;
+    try { await api('/api/logout', 'POST'); } catch (e) { /* the session may already be gone */ }
+    PROFILE = null; SETTINGS = null; OFFERS = []; PAIRS = []; profileDirty = false;
     await refresh();
     location.hash = '#browse';
+    toast('You have been logged out');
   }
 
   /* ---------- Kenya locations ---------- */
@@ -413,7 +659,6 @@
 
   const countyObj = name => LOCS.counties.find(c => c.name === name);
 
-  // Sell form: suggestions for sub-county, location and sub-location
   function onCounty() {
     const c = countyObj($('s-county').value);
     $('dl-subcounty').innerHTML = optionList(c ? c.subCounties : []);
@@ -431,7 +676,6 @@
     $('dl-sublocation').innerHTML = optionList(l ? l.areas : []);
   }
 
-  // Profile form: the same suggestions
   function setProfileLists() {
     const c = countyObj($('p-county').value);
     $('dl-p-subcounty').innerHTML = optionList(c ? c.subCounties : []);
@@ -504,6 +748,7 @@
         input.value = '';
         show();
         await refresh();
+        toast('Photo updated');
       } catch (e) { show(e); }
     };
     img.onerror = () => show(new Error('Could not read that image. Try a JPEG or PNG photo.'));
@@ -519,21 +764,135 @@
       });
       profileDirty = false;
       await refresh();
-      $('msg').style.color = 'var(--trade)';
-      $('msg').textContent = 'Profile saved';
-    } catch (e) { show(e); }
+      toast('Profile saved');
+    } catch (e) { toast(e.message, true); }
   }
 
   $('view-profile').addEventListener('input', () => { profileDirty = true; });
 
-  /* ---------- Browse ---------- */
+  /* ---------- Settings ---------- */
+  async function loadSettings() {
+    SETTINGS = await api('/api/settings');
+    $('st-photo').checked = !!SETTINGS.show_photo;
+    $('st-matches').checked = !!SETTINGS.notify_matches;
+    $('st-offers').checked = !!SETTINGS.notify_offers;
+    $('st-payments').checked = !!SETTINGS.notify_payments;
+    $('st-current-email').value = PROFILE ? PROFILE.email : '';
+  }
+
+  async function saveSettings() {
+    try {
+      SETTINGS = {
+        show_photo: $('st-photo').checked ? 1 : 0,
+        notify_matches: $('st-matches').checked ? 1 : 0,
+        notify_offers: $('st-offers').checked ? 1 : 0,
+        notify_payments: $('st-payments').checked ? 1 : 0
+      };
+      await api('/api/settings', 'PUT', SETTINGS);
+      renderAlerts();
+      toast('Settings saved');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function changeEmail() {
+    const email = $('st-email').value.trim();
+    const pw = $('st-email-pw').value;
+    if (!email.includes('@')) return toast('Enter a valid email', true);
+    if (!pw) return toast('Enter your password to confirm', true);
+    try {
+      await api('/api/account/email', 'POST', { email, password: pw });
+      $('st-email').value = '';
+      $('st-email-pw').value = '';
+      profileDirty = false;
+      await refresh();
+      toast('Email updated');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function changePassword() {
+    const o = $('st-old').value, n = $('st-new').value, c = $('st-new2').value;
+    if (!o || !n) return toast('Enter your old and new password', true);
+    if (n.length < 8) return toast('New password must be at least 8 characters', true);
+    if (n !== c) return toast('The new passwords do not match', true);
+    try {
+      await api('/api/account/password', 'POST', { old_password: o, new_password: n });
+      ['st-old', 'st-new', 'st-new2'].forEach(id => $(id).value = '');
+      toast('Password changed');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // The 3D switch in Settings drives the same button as the header
+  function syncFxToggle() {
+    $('st-fx').checked = document.documentElement.classList.contains('fx');
+  }
+  function toggleFxFromSettings() {
+    $('fx-btn').click();
+    setTimeout(syncFxToggle, 60);
+  }
+
+  /* ---------- Header, menu and alerts ---------- */
   function renderHeader() {
     $('auth-btn').textContent = currentUser ? 'Sign out' : 'Sign in';
     const h = $('header-avatar');
     h.classList.toggle('hidden', !currentUser);
     if (currentUser) h.innerHTML = avatarHTML(currentUser.avatar_url, currentUser.name);
+    $('drawer-auth').textContent = currentUser ? 'Log out' : 'Sign in';
+    $('drawer-head').innerHTML = currentUser
+      ? `<div class="who">${avatarHTML(currentUser.avatar_url, currentUser.name)}<b>${esc(currentUser.name)}</b></div>`
+      : `<div><b>Welcome to Bart-Verse</b><p class="meta">Sign in to list items and trade.</p></div>`;
   }
 
+  function setDots(n) {
+    ['bb-dot', 'nav-dot', 'drawer-dot'].forEach(id => {
+      const e = $(id);
+      e.classList.toggle('hidden', !n);
+      e.textContent = n > 9 ? '9+' : n;
+    });
+  }
+
+  // What needs the user's attention, built from their offers and matches
+  function buildAlerts() {
+    const items = [];
+    OFFERS.forEach(o => {
+      if (o.status === 'pending' && o.direction === 'received')
+        items.push({ kind: 'offers', urgent: true, go: '#hub',
+          text: `${o.other_name} sent you an offer: their ${o.their_title} for your ${o.my_title}.` });
+      else if (o.status === 'accepted' && !o.contact && !o.i_paid)
+        items.push({ kind: 'payments', urgent: true, go: '#hub',
+          text: `Your trade with ${o.other_name} is accepted. Pay your fee of ${money(o.my_fee)} to unlock contacts.` });
+      else if (o.status === 'accepted' && !o.contact)
+        items.push({ kind: 'payments', go: '#hub',
+          text: `You have paid. Waiting for ${o.other_name} to pay their fee.` });
+      else if (o.contact)
+        items.push({ kind: 'payments', go: '#hub', text: `Contacts are unlocked with ${o.other_name}.` });
+      else if (o.status === 'declined' && o.direction === 'sent')
+        items.push({ kind: 'offers', go: '#hub', text: `${o.other_name} declined your offer.` });
+    });
+    if (PAIRS.length)
+      items.push({ kind: 'matches', go: '#trades',
+        text: `${PAIRS.length} trade match${PAIRS.length === 1 ? '' : 'es'} found for your listings. The nearest come first.` });
+    return items.filter(i => !(SETTINGS && SETTINGS['notify_' + i.kind] === 0));
+  }
+
+  function renderAlerts() {
+    const items = currentUser ? buildAlerts() : [];
+    setDots(items.filter(i => i.urgent).length);
+    $('alerts').innerHTML = items.map(i => `
+      <div class="panel row-between">
+        <span>${esc(i.text)}</span>
+        <a class="btn ${i.urgent ? 'btn-primary' : 'btn-outline'} btn-sm" href="${i.go}">View</a>
+      </div>`).join('') ||
+      `<div class="empty"><b>You are all caught up</b>New matches and offers will show here.</div>`;
+  }
+
+  function renderSupport() {
+    const html = SUPPORT_EMAIL
+      ? `Email us at <a href="mailto:${esc(SUPPORT_EMAIL)}" style="text-decoration:underline">${esc(SUPPORT_EMAIL)}</a>.`
+      : 'Support contact details will be added soon.';
+    document.querySelectorAll('.support-contact').forEach(e => { e.innerHTML = html; });
+  }
+
+  /* ---------- Browse ---------- */
   function renderFilters() {
     const sel = $('f-category');
     const keep = sel.value;
@@ -657,7 +1016,7 @@
   /* ---------- Trades ---------- */
   async function renderTrades() {
     const within = $('t-within').value;
-    const pairs = await api('/api/matches' + (within ? '?within=' + within : ''));
+    const pairs = within ? await api('/api/matches?within=' + within) : PAIRS;
     $('matches').innerHTML = pairs.map(m => `
       <div class="panel">
         <div class="who">
@@ -714,8 +1073,8 @@
   }
 
   async function renderHub() {
-    const offers = await api('/api/offers');
-    $('offers').innerHTML = offers.map(offerCard).join('') ||
+    OFFERS = await api('/api/offers');
+    $('offers').innerHTML = OFFERS.map(offerCard).join('') ||
       `<div class="empty"><b>No offers yet</b>Matches you send or receive offers on will show here.</div>`;
     const mine = allListings.filter(l => l.mine);
     $('my-listings').innerHTML = mine.map(l => `
@@ -743,6 +1102,7 @@
       const r = await api('/api/offers/' + id + '/mpesa', 'POST', { phone });
       $('msg').style.color = 'var(--trade)';
       $('msg').textContent = r.message;
+      toast(r.message);
       let paid = false;
       for (let i = 0; i < 30; i++) {
         await new Promise(ok => setTimeout(ok, 4000));
@@ -809,6 +1169,7 @@
       show();
       await refresh();
       location.hash = '#browse';
+      toast('Listing posted');
     } catch (e) { show(e); }
   }
 
@@ -822,11 +1183,22 @@
       renderFilters();
       renderLanding();
       renderGrid();
-      if (user) { await loadProfile(); await renderTrades(); await renderHub(); }
+      if (user) {
+        await loadProfile();
+        await loadSettings();
+        PAIRS = await api('/api/matches');
+        await renderTrades();
+        await renderHub();
+      } else {
+        OFFERS = [];
+        PAIRS = [];
+      }
+      renderAlerts();
     } catch (e) { show(e); }
     route();
   }
 
+  renderSupport();
   loadLocations().then(refresh);
 </script>
 </body>

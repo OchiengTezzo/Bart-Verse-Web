@@ -158,3 +158,72 @@ html.fx .site-footer { display: block; padding: 4rem 1rem 2.5rem; text-align: ce
 @media (prefers-reduced-motion: reduce) {
   html.fx * { animation: none !important; transition: none !important; }
 }
+
+/* ---- Navigation: slide-in menu, bottom bar, confirm box, toast ---- */
+.menu-btn { font-size: 1.1rem; padding: 0 .6rem; }
+
+.dot {
+  display: inline-grid; place-items: center; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem;
+  border-radius: 999px; background: var(--destructive); color: #fff;
+  font-size: .65rem; font-weight: 700; margin-left: .35rem;
+}
+
+.drawer-backdrop { position: fixed; inset: 0; z-index: 90; background: rgb(0 0 0 / .5); }
+.drawer {
+  position: fixed; top: 0; left: 0; bottom: 0; width: min(20rem, 85vw); z-index: 95;
+  background: var(--background); border-right: 1px solid var(--border);
+  transform: translateX(-100%); transition: transform .25s ease;
+  padding: 1rem; display: flex; flex-direction: column; gap: 1rem; overflow-y: auto;
+}
+.drawer.open { transform: none; }
+.drawer-head { padding: .5rem .25rem 1rem; border-bottom: 1px solid var(--border); }
+.drawer-nav { display: flex; flex-direction: column; gap: .15rem; }
+.drawer-nav a, .drawer-nav button {
+  display: flex; align-items: center; width: 100%; padding: .75rem; border-radius: .5rem;
+  font: inherit; font-size: .95rem; color: var(--foreground); background: none; border: 0;
+  text-align: left; cursor: pointer;
+}
+.drawer-nav a:hover, .drawer-nav button:hover { background: var(--secondary); }
+.drawer-nav a.active { color: var(--accent); font-weight: 600; }
+
+.bottom-bar { display: none; }
+@media (max-width: 640px) {
+  .bottom-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    background: var(--background); border-top: 1px solid var(--border);
+    padding: .35rem .25rem calc(.35rem + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-bar a {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: .1rem;
+    font-size: .7rem; color: var(--muted-fg); padding: .25rem;
+  }
+  .bottom-bar a.active { color: var(--accent); }
+  .bottom-bar .dot { position: absolute; top: 0; right: 22%; margin: 0; }
+  .bb-ico { font-size: 1.2rem; line-height: 1; }
+  body { padding-bottom: 4.5rem; }
+  .nav { display: none; }
+  #fx-btn { display: none; }
+}
+html.fx .bottom-bar { background: rgb(6 10 28 / .92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+.modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgb(0 0 0 / .55); padding: 1rem; }
+.modal-card {
+  width: min(24rem, 100%); background: var(--background); border: 1px solid var(--border);
+  border-radius: .75rem; padding: 1.25rem; box-shadow: var(--shadow-lift);
+}
+.modal-card h2 { font-size: 1.25rem; margin-bottom: .5rem; }
+.modal-card p { color: var(--muted-fg); margin-bottom: 1rem; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 110;
+  padding: .6rem 1rem; border-radius: .5rem; background: var(--foreground); color: var(--background);
+  font-size: .875rem; max-width: 90vw; text-align: center;
+}
+.toast.bad { background: var(--destructive); color: #fff; }
+
+.faq details { border: 1px solid var(--border); border-radius: .75rem; background: var(--card); padding: .75rem 1rem; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq p { color: var(--muted-fg); margin-top: .5rem; line-height: 1.6; }
+.prose h2 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
+.prose p, .prose li { color: var(--muted-fg); line-height: 1.7; }
+.prose ul { padding-left: 1.25rem; }
